@@ -1,0 +1,196 @@
+{
+  "branchId": "br-blue-bar-b4hrsy8g",
+  "note": "Danh mục phim cho môi trường dev theo yêu cầu người dùng; không thể hiện lịch chiếu thương mại hiện tại. Không import vào production.",
+  "items": [
+    {
+      "source": "https://ghibliapi.vercel.app/films/dc2e6bd1-8156-4886-adff-b39e6043af0c",
+      "originalTitle": "Spirited Away",
+      "releaseYear": "2001",
+      "movie": {
+        "title": "Vùng Đất Linh Hồn",
+        "description": "Chihiro bước vào thế giới linh hồn để tìm cách giải cứu cha mẹ.",
+        "genres": "Hoạt hình · Phiêu lưu",
+        "director": "Hayao Miyazaki",
+        "duration": 124,
+        "releaseDate": "2001-07-20",
+        "posterUrl": "https://image.tmdb.org/t/p/w600_and_h900_bestv2/39wmItIWsg5sZMyRUHLkWBcuVCM.jpg",
+        "trailerUrl": "https://www.youtube.com/watch?v=fDUFP7EeXLE",
+        "status": "DANG_CHIEU"
+      }
+    },
+    {
+      "source": "https://ghibliapi.vercel.app/films/cd3d059c-09f4-4ff3-8d63-bc765a5184fa",
+      "originalTitle": "Howl's Moving Castle",
+      "releaseYear": "2004",
+      "movie": {
+        "title": "Lâu Đài Di Động Của Howl",
+        "description": "Sophie gặp pháp sư Howl và khám phá một lâu đài kỳ lạ.",
+        "genres": "Hoạt hình · Phiêu lưu",
+        "director": "Hayao Miyazaki",
+        "duration": 119,
+        "releaseDate": "2004-11-20",
+        "posterUrl": "https://image.tmdb.org/t/p/w600_and_h900_bestv2/TkTPELv4kC3u1lkloush8skOjE.jpg",
+        "trailerUrl": "https://www.youtube.com/watch?v=DJeUGpcle8s",
+        "status": "DANG_CHIEU"
+      }
+    },
+    {
+      "source": "https://ghibliapi.vercel.app/films/58611129-2dbc-4a81-a72f-77ddfc1b1b49",
+      "originalTitle": "My Neighbor Totoro",
+      "releaseYear": "1988",
+      "movie": {
+        "title": "Hàng Xóm Của Tôi Là Totoro",
+        "description": "Hai chị em gặp Totoro và khám phá khu rừng gần ngôi nhà mới.",
+        "genres": "Hoạt hình · Phiêu lưu",
+        "director": "Hayao Miyazaki",
+        "duration": 86,
+        "releaseDate": "1988-04-16",
+        "posterUrl": "https://image.tmdb.org/t/p/w600_and_h900_bestv2/rtGDOeG9LzoerkDGZF9dnVeLppL.jpg",
+        "trailerUrl": "https://www.youtube.com/watch?v=HaLISMAGdOE",
+        "status": "DANG_CHIEU"
+      }
+    },
+    {
+      "source": "https://ghibliapi.vercel.app/films/ea660b10-85c4-4ae3-8a5f-41cea3648e3e",
+      "originalTitle": "Kiki's Delivery Service",
+      "releaseYear": "1989",
+      "movie": {
+        "title": "Dịch Vụ Giao Hàng Của Phù Thủy Kiki",
+        "description": "Phù thủy Kiki bắt đầu cuộc sống tự lập cùng chú mèo Jiji.",
+        "genres": "Hoạt hình · Phiêu lưu",
+        "director": "Hayao Miyazaki",
+        "duration": 102,
+        "releaseDate": "1989-07-29",
+        "posterUrl": "https://image.tmdb.org/t/p/w600_and_h900_bestv2/7nO5DUMnGUuXrA4r2h6ESOKQRrx.jpg",
+        "trailerUrl": "https://www.youtube.com/watch?v=t6-fT0hjTvc",
+        "status": "DANG_CHIEU"
+      }
+    },
+    {
+      "source": "https://ghibliapi.vercel.app/films/0440483e-ca0e-4120-8c50-4c8cd9b965d6",
+      "originalTitle": "Princess Mononoke",
+      "releaseYear": "1997",
+      "movie": {
+        "title": "Công Chúa Mononoke",
+        "description": "Ashitaka tìm lời giải cho xung đột giữa con người và những vị thần rừng.",
+        "genres": "Hoạt hình · Phiêu lưu",
+        "director": "Hayao Miyazaki",
+        "duration": 134,
+        "releaseDate": "1997-07-12",
+        "posterUrl": "https://image.tmdb.org/t/p/w600_and_h900_bestv2/jHWmNr7m544fJ8eItsfNk8fs2Ed.jpg",
+        "trailerUrl": "https://www.youtube.com/watch?v=vf6c6n35wr4",
+        "status": "DANG_CHIEU"
+      }
+    },
+    {
+      "source": "https://ghibliapi.vercel.app/films/758bf02e-3122-46e0-884e-67cf83df1786",
+      "originalTitle": "Ponyo",
+      "releaseYear": "2008",
+      "movie": {
+        "title": "Cô Bé Người Cá Ponyo",
+        "description": "Ponyo mong trở thành con người sau khi kết bạn với cậu bé Sosuke.",
+        "genres": "Hoạt hình · Phiêu lưu",
+        "director": "Hayao Miyazaki",
+        "duration": 100,
+        "releaseDate": "2008-07-19",
+        "posterUrl": "https://image.tmdb.org/t/p/w600_and_h900_bestv2/mikKSEdk5kLhflWXbp4S5mmHsDo.jpg",
+        "trailerUrl": "https://www.youtube.com/watch?v=h6XP82TyFWw",
+        "status": "DANG_CHIEU"
+      }
+    },
+    {
+      "source": "https://ghibliapi.vercel.app/films/2baf70d1-42bb-4437-b551-e5fed5a87abe",
+      "originalTitle": "Castle in the Sky",
+      "releaseYear": "1986",
+      "movie": {
+        "title": "Laputa: Lâu Đài Trên Không",
+        "description": "Pazu và Sheeta lên đường tìm thành phố huyền thoại giữa tầng mây.",
+        "genres": "Hoạt hình · Phiêu lưu",
+        "director": "Hayao Miyazaki",
+        "duration": 124,
+        "releaseDate": "1986-08-02",
+        "posterUrl": "https://image.tmdb.org/t/p/w600_and_h900_bestv2/npOnzAbLh6VOIu3naU5QaEcTepo.jpg",
+        "trailerUrl": "https://www.youtube.com/watch?v=5lMRfLJGXSM",
+        "status": "DANG_CHIEU"
+      }
+    },
+    {
+      "source": "https://ghibliapi.vercel.app/films/2de9426b-914a-4a06-a3a0-5e6d9d3886f6",
+      "originalTitle": "Arrietty",
+      "releaseYear": "2010",
+      "movie": {
+        "title": "Thế Giới Bí Mật Của Arrietty",
+        "description": "Arrietty nhỏ bé kết bạn với một cậu bé trong thế giới loài người.",
+        "genres": "Hoạt hình · Phiêu lưu",
+        "director": "Hiromasa Yonebayashi",
+        "duration": 94,
+        "releaseDate": "2010-07-17",
+        "posterUrl": "https://image.tmdb.org/t/p/w600_and_h900_bestv2/oc2OB2KDmSRDMelKEAA1n4YRQL0.jpg",
+        "trailerUrl": "https://www.youtube.com/watch?v=DskjJGeaRQA",
+        "status": "DANG_CHIEU"
+      }
+    },
+    {
+      "source": "https://www.ghibli.jp/works/porco/",
+      "originalTitle": "Porco Rosso",
+      "movie": {
+        "title": "Porco Rosso · Chú Heo Đỏ",
+        "description": "Trên biển Adriatic, một phi công mang hình hài chú heo nhận nhiệm vụ bảo vệ các thủy phi cơ trước nhóm không tặc.",
+        "genres": "Hoạt hình · Phiêu lưu",
+        "director": "Hayao Miyazaki",
+        "duration": 93,
+        "posterUrl": "https://www.ghibli.jp/images/porco.jpg",
+        "status": "DANG_CHIEU",
+        "releaseDate": "1992-07-18",
+        "trailerUrl": "https://www.youtube.com/watch?v=3LRyNwYg1f8"
+      }
+    },
+    {
+      "source": "https://www.ghibli.jp/works/kazetachinu/",
+      "originalTitle": "The Wind Rises",
+      "movie": {
+        "title": "Gió Nổi",
+        "description": "Jirō theo đuổi ước mơ thiết kế máy bay, đồng thời tìm cách gìn giữ tình yêu giữa một nước Nhật nhiều biến động.",
+        "genres": "Hoạt hình · Chính kịch",
+        "director": "Hayao Miyazaki",
+        "duration": 126,
+        "posterUrl": "https://www.ghibli.jp/images/kazetachinu.jpg",
+        "status": "DANG_CHIEU",
+        "releaseDate": "2013-07-20",
+        "trailerUrl": "https://www.youtube.com/watch?v=TXuswYJFrDM"
+      }
+    }
+  ],
+  "cinemas": [
+    {
+      "name": "CGV Vincom Bà Triệu",
+      "address": "191 Bà Triệu, Hà Nội",
+      "city": "Hà Nội"
+    },
+    {
+      "name": "CGV Vincom Thái Nguyên",
+      "address": "286 Lương Ngọc Quyến, Thái Nguyên",
+      "city": "Thái Nguyên"
+    },
+    {
+      "name": "CGV Aeon Long Biên",
+      "address": "Tầng 4, AEON Mall Long Biên, 27 Cổ Linh, Hà Nội",
+      "city": "Hà Nội"
+    },
+    {
+      "name": "CGV Aeon Hà Đông",
+      "address": "Tầng 3, AEON Mall Hà Đông, Dương Nội, Hà Nội",
+      "city": "Hà Nội"
+    },
+    {
+      "name": "CGV Vincom Nguyễn Chí Thanh",
+      "address": "Tầng 6, Vincom Center, 54A Nguyễn Chí Thanh, Hà Nội",
+      "city": "Hà Nội"
+    },
+    {
+      "name": "CGV Indochina Plaza Hà Nội",
+      "address": "Tầng 4, Indochina Plaza Hanoi, 241 Xuân Thủy, Hà Nội",
+      "city": "Hà Nội"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { AppError } from './utils/logger';
 import app from './app';
 import pool from './config/database';
 import { config } from './config';
@@ -21,8 +22,12 @@ async function startServer() {
     const server = app.listen(PORT, HOST, (error?: Error) => {
       if (error) return;
       console.log(`[System] API Server running on port ${PORT} in ${config.env} mode.`);
-      console.log(`listening on http://${HOST}:${PORT}`);
-      console.log(`test api on http://${HOST}:${PORT}/api-docs`);
+      const browserHost = ['0.0.0.0', '::'].includes(HOST) ? 'localhost' : HOST;
+      const browserUrl = `http://${browserHost}:${PORT}`;
+      console.log(`Listening on http://${HOST}:${PORT}`);
+      console.log(`Test API on ${browserUrl}/api-docs`);
+      console.log(`[Cinema Swagger] ${browserUrl}/api/v1/cinema/docs/`);
+      console.log('[Cinema Frontend] Run Frontend separately; open /cinema on its Vite URL.');
     });
 
     server.on('error', (error: NodeJS.ErrnoException) => {
@@ -54,6 +59,10 @@ async function startServer() {
   } catch (error) {
     // [DISABLED LOG] Không in toàn bộ lỗi kết nối cơ sở dữ liệu.
     // console.error('[System] Failed to start server:', error);
+    if (error instanceof AppError) {
+      console.error('[System] Failed to start server:', error.errorCode, error.message);
+      process.exit(1);
+    }
     const code = error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : 'UNKNOWN';
     console.error('[System] Failed to start server:', { code });
     process.exit(1);

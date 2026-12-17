@@ -5,11 +5,13 @@ import type { Server } from 'node:http';
 Object.assign(process.env, {
     NODE_ENV: 'test',
     CINEMA_ENABLED: 'false',
+    CINEMA_AUTH_STORAGE: 'sqlserver',
     DATABASE_URL: 'postgresql://test:test@localhost:5432/unused_test',
     ADMIN_EMAIL: 'legacy@example.test',
     ADMIN_PASSWORD: 'not-used-by-these-read-only-tests',
     ADMIN_JWT_SECRET: 'legacy-test-secret-at-least-32-characters',
     PORT: '3002',
+    SWAGGER_HTTPS_ORIGIN: 'https://docs.example.test',
 });
 const { default: app } = require('../../../src/app') as typeof import('../../../src/app');
 const { startCinemaRuntime, stopCinemaRuntime } =
@@ -37,8 +39,15 @@ test('disabled Cinema does not require SQL Server and preserves legacy health an
     assert.equal((await fetch(base + '/api-docs/')).status, 200);
     const legacyBefore = await (await fetch(base + '/api-docs/swagger-ui-init.js')).text();
     assert.equal((await fetch(base + '/api/v1/bookings/my-history')).status, 404);
-    assert.equal((await fetch(base + '/api/v1/cinema/openapi.json')).status, 200);
-    assert.equal((await fetch(base + '/api/v1/cinema/docs/')).status, 200);
+    const spec = await (await fetch(base + '/api/v1/cinema/openapi.json')).json();
+    const urls = ['http://localhost:3002/api/v1', 'https://docs.example.test/api/v1', '/api/v1'];
+    assert.deepEqual(spec.servers.map((server: { url: string }) => server.url), urls);
+    for (const url of urls) assert(legacyBefore.includes(JSON.stringify(url)));
+    for (const path of ['/auth/login', '/cinema/auth/login', '/cinema/auth/register', '/cinema/auth/me'])
+        assert(legacyBefore.includes(JSON.stringify(path)));
+    const docs = await fetch(base + '/api/v1/cinema/docs/');
+    assert.equal(docs.status, 200);
+    assert.match(docs.headers.get('content-security-policy') ?? '', /connect-src [^;]*https:\/\/docs\.example\.test/);
     const legacyAfter = await (await fetch(base + '/api-docs/swagger-ui-init.js')).text();
     assert.equal(
         legacyAfter,

@@ -18,20 +18,20 @@ const fixture: BookingRow = {
     id_khach_hang: 1,
     id_suat_chieu: 15,
     ma_don: 'DH-FIXTURE',
-    tong_tien: 75000,
+    tong_tien: '75000.00',
     trang_thai: 'CHO_THANH_TOAN',
     het_han_luc: new Date(Date.now() + 420000),
     tao_luc: new Date(),
     ly_do_that_bai: null,
 };
 const ticket: TicketRow = {
-    id: 201,
+    id: '201',
     id_don_hang: 101,
     id_suat_chieu: 15,
     id_ghe: 1,
     ma_ve: 'VE-FIXTURE',
     qr_token: 'A'.repeat(64),
-    gia_ve: 75000,
+    gia_ve: '75000.00',
     trang_thai: 'HOP_LE',
     ten_phim: 'Example Movie',
     bat_dau_luc: new Date(),
@@ -48,7 +48,7 @@ function createReadFixture(): BookingRepository {
                 : undefined;
         },
         async seats() {
-            return [{ id_ghe: 1, ten_ghe: 'A1', gia_ve: 75000 }];
+            return [{ id_ghe: 1, ten_ghe: 'A1', gia_ve: '75000.00' }];
         },
         async payments() {
             return [];
@@ -62,8 +62,8 @@ function createReadFixture(): BookingRepository {
         async tickets() {
             return [ticket];
         },
-        async ticket(id: number, identity: CinemaIdentity) {
-            return id === 201 && (identity.role === 'ADMIN' || identity.id === 1)
+        async ticket(id: string, identity: CinemaIdentity) {
+            return id === '201' && (identity.role === 'ADMIN' || identity.id === 1)
                 ? ticket
                 : undefined;
         },
@@ -82,7 +82,7 @@ const auth = {
     authenticate: async (header: string | undefined): Promise<CinemaIdentity> => {
         if (header === 'Bearer customer') return { id: 1, role: 'CUSTOMER' };
         if (header === 'Bearer other-customer') return { id: 2, role: 'CUSTOMER' };
-        if (header === 'Bearer admin') return { id: 1, role: 'ADMIN' };
+        if (header === 'Bearer admin') return { username: 'fixture-admin', role: 'ADMIN' };
         throw new AppError(401, 'UNAUTHORIZED', 'Invalid fixture token');
     },
 };
@@ -199,8 +199,14 @@ test('Swagger JSON/UI/assets load and every documented operation matches a real 
             (n, p) => n + Object.keys(p).length,
             0,
         ),
-        cinemaContracts.length,
+        cinemaContracts.length + 1, // The legacy CMS login is mounted by the parent router.
     );
+    for (const path of ['/auth/login', '/cinema/auth/login', '/cinema/auth/register']) {
+        assert.equal(doc.paths[path].post.requestBody.required, true);
+        assert.deepEqual(doc.paths[path].post.security, []);
+    }
+    assert.deepEqual(doc.paths['/cinema/auth/me'].get.security, [{ CinemaBearer: [] }]);
+    assert.deepEqual(doc.paths['/admin/dashboard'].get.security, [{ CinemaBearer: [] }]);
     assert.equal((await fetch(base + '/api/v1/cinema/docs/')).status, 200);
     assert.equal((await fetch(base + '/api/v1/cinema/docs/swagger-ui-init.js')).status, 200);
     assert.equal(
@@ -222,5 +228,13 @@ test('Swagger JSON/UI/assets load and every documented operation matches a real 
     }
     verify(doc);
     assert.equal(doc.paths['/bookings/holds'].post.security[0].CinemaBearer.length, 0);
+    assert.deepEqual(doc.paths['/movies'].get.security, []);
+    assert.equal(doc.paths['/movies'].get.parameters.find((p: { name: string }) => p.name === 'status').schema.default, 'DANG_CHIEU');
+    assert(doc.paths['/admin/outbox'].get.parameters.find((p: { name: string }) => p.name === 'status').schema.enum.includes('DANG_XU_LY'));
+    assert(doc.paths['/movies'].get.parameters.some((p: { name: string }) => p.name === 'X-Correlation-Id'));
+    const initializer = await (await fetch(base + '/api/v1/cinema/docs/swagger-ui-init.js')).text();
+    assert.match(initializer, /"persistAuthorization": false/);
+    assert.match(initializer, /"validatorUrl": null/);
+    assert.match(initializer, /TROOND Cinema API/);
     assert(cinemaOpenApi('production').paths['/movies']);
 });

@@ -1,14 +1,15 @@
+import defaults from './server-defaults.json';
 import dotenv from 'dotenv';
 import { resolve } from 'node:path';
 import { backendRoot } from './backend-path';
 
 const envPath = resolve(backendRoot(), '.env');
 const envResult = dotenv.config({ path: envPath });
-if (envResult.error) throw new Error(`Unable to load backend environment file: ${envPath}`);
+if (envResult.error && (envResult.error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`Unable to load backend environment file: ${envPath}`);
 
 export const config = {
     env: process.env.NODE_ENV || 'development',
-    port: parseInt(process.env.PORT || '3002', 10),
+    port: parseInt(process.env.PORT || String(defaults.port), 10),
     host: process.env.HOST || 'localhost',
     dbUrl: process.env.DATABASE_URL || '',
     baseUrl: process.env.BASE_URL || '',

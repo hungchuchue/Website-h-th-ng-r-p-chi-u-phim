@@ -2,6 +2,7 @@ import type { JsonValue, JsonPrimitive } from './cinema.input.types';
 export interface OpenApiSchema {
     $ref?: string;
     type?: string;
+    oneOf?: OpenApiSchema[];
     format?: string;
     description?: string;
     example?: JsonValue;
@@ -37,6 +38,7 @@ export interface OpenApiMedia {
     example?: JsonValue;
 }
 export interface OpenApiResponse {
+    headers?: Record<string, { description: string; schema: OpenApiSchema }>;
     description: string;
     content: Record<string, OpenApiMedia>;
 }

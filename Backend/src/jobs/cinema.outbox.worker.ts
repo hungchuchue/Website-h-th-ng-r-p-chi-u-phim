@@ -1,7 +1,9 @@
-import { createCinemaBookingRepository } from '../repositories/cinema.booking.repository';
-import { createCinemaOutboxRepository } from '../repositories/cinema.outbox.repository';
-import { OutboxRepository } from '../repositories/cinema.outbox.repository';
-import { BookingRepository } from '../repositories/cinema.booking.repository';
+import {
+    createCinemaBookingRepository,
+    createCinemaOutboxRepository,
+    type BookingRepository,
+    type OutboxRepository,
+} from '../repositories/cinema.persistence';
 import { paymentGateway, simulatorAvailable } from '../lib/cinema.simulator';
 import type { PaymentGateway } from '../types/cinema.types';
 export function backoffSeconds(attempt: number): number {
@@ -15,7 +17,7 @@ export class OutboxProcessor {
         > = createCinemaOutboxRepository(),
         readonly bookings: Pick<
             BookingRepository,
-            'issue' | 'payment' | 'confirmRefund'
+            'issue' | 'payment' | 'confirmRefund' | 'completeIssue' | 'completeRefund'
         > = createCinemaBookingRepository(),
         readonly gateway: () => PaymentGateway = paymentGateway,
         readonly allowRefund: () => boolean = simulatorAvailable,
@@ -39,11 +41,14 @@ export class OutboxProcessor {
                 .finally(() => {
                     heartbeat = undefined;
                 });
-        }, 20000);
+        }, 8000);
         timer.unref();
         try {
             if (!(await this.outbox.heartbeat(event))) return true;
-            if (event.loai_su_kien === 'PHAT_HANH_VE') await this.bookings.issue(event.id_don_hang);
+            if (event.loai_su_kien === 'PHAT_HANH_VE') {
+                if (this.bookings.completeIssue) await this.bookings.completeIssue(event);
+                else await this.bookings.issue(event.id_don_hang);
+            }
             else {
                 if (event.id_thanh_toan === null) throw new Error('Refund event has no payment');
                 const payment = await this.bookings.payment(event.id_thanh_toan);
@@ -59,7 +64,8 @@ export class OutboxProcessor {
                 )
                     throw new Error('Refund outcome is unknown or does not match');
                 if (leaseLost || !(await this.outbox.heartbeat(event))) return true;
-                await this.bookings.confirmRefund(payment.id, result.reference, result.amount);
+                if (this.bookings.completeRefund) await this.bookings.completeRefund(event, result.reference, result.amount);
+                else await this.bookings.confirmRefund(payment.id, result.reference, result.amount);
             }
         } catch {
             if (!leaseLost) await this.outbox.retry(event, backoffSeconds(event.so_lan_xu_ly));

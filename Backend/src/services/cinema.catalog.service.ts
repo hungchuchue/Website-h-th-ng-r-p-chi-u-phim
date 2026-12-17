@@ -3,7 +3,7 @@ import {
     type CatalogRepository,
     type MovieInput,
     type PhysicalSeat,
-} from '../repositories/cinema.catalog.repository';
+} from '../repositories/cinema.persistence';
 import type {
     PaginatedResult,
     CinemaDto,
@@ -30,7 +30,7 @@ export function movieDto(m: MovieRow): MovieDto {
         genres: m.the_loai,
         director: m.dao_dien,
         duration: m.thoi_luong,
-        releaseDate: new Date(m.ngay_khoi_chieu).toISOString().slice(0, 10),
+        releaseDate: m.ngay_khoi_chieu === null ? null : m.ngay_khoi_chieu.toISOString().slice(0, 10),
         posterUrl: m.poster_url,
         trailerUrl: m.trailer_url,
         status: m.trang_thai,
@@ -46,10 +46,12 @@ export function showtimeDto(s: ShowtimeRecord): ShowtimeDto {
         endsAt: s.ket_thuc_luc,
         basePrice: s.gia_co_ban,
         currency: 'VND',
-        status: v.choice(s.trang_thai, ['MO_BAN', 'DONG'] as const, 'status'),
+        status: v.choice(s.trang_thai, ['MO_BAN', 'DONG_BAN', 'HUY', 'DONG'] as const, 'status'),
         movieTitle: s.ten_phim,
         roomName: s.ten_phong,
         cinemaName: s.ten_cum_rap,
+        availableSeats: s.availableSeats,
+        totalSeats: s.totalSeats,
     };
 }
 
@@ -57,9 +59,12 @@ export interface CatalogService {
     readonly repo: CatalogRepository;
     movies(query: CinemaQuery): Promise<PaginatedResult<MovieDto>>;
     movie(id: number): Promise<MovieDto>;
-    cinemas(): Promise<CinemaDto[]>;
+    cinemas(includeInactive?: boolean): Promise<CinemaDto[]>;
+    updateCinema(id: number, body: CinemaInput): Promise<CinemaDto>;
+    updateRoom(id: number, body: CinemaInput): Promise<RoomDto>;
+    updateShowtime(id: number, body: CinemaInput): Promise<ShowtimeDto>;
     rooms(id: number): Promise<RoomDto[]>;
-    showtimes(query: CinemaQuery): Promise<PaginatedResult<ShowtimeDto>>;
+    showtimes(query: CinemaQuery, includeClosed?: boolean): Promise<PaginatedResult<ShowtimeDto>>;
     showtime(id: number): Promise<ShowtimeDto>;
     seats(id: number): Promise<SeatMapDto>;
     createMovie(body: CinemaInput): Promise<MovieDto>;
@@ -92,13 +97,13 @@ function movieInput(body: CinemaInput, patch: boolean = false): Partial<MovieInp
                 result.title = v.text(data.title, 'title', 200);
                 break;
             case 'description':
-                result.description = v.text(data.description, 'description', 20000);
+                result.description = data.description === null ? null : v.text(data.description, 'description', 20000);
                 break;
             case 'genres':
-                result.genres = v.text(data.genres, 'genres', 200);
+                result.genres = data.genres === null ? null : v.text(data.genres, 'genres', 200);
                 break;
             case 'director':
-                result.director = v.text(data.director, 'director', 200);
+                result.director = data.director === null ? null : v.text(data.director, 'director', 200);
                 break;
             case 'duration': {
                 const d = v.positiveId(data.duration, 'duration');
@@ -108,19 +113,19 @@ function movieInput(body: CinemaInput, patch: boolean = false): Partial<MovieInp
             }
             case 'releaseDate':
                 result.releaseDate =
-                    v.calendarDate(data.releaseDate) ?? v.invalid('releaseDate is required.');
+                    data.releaseDate === null ? null : v.calendarDate(data.releaseDate) ?? v.invalid('releaseDate is required.');
                 break;
             case 'posterUrl':
-                result.posterUrl = v.url(data.posterUrl, 'posterUrl');
+                result.posterUrl = data.posterUrl === null ? null : v.url(data.posterUrl, 'posterUrl');
                 break;
             case 'trailerUrl':
-                result.trailerUrl = v.url(data.trailerUrl, 'trailerUrl', true);
+                result.trailerUrl = v.trailerUrl(data.trailerUrl);
                 break;
             case 'status':
                 result.status =
                     data.status === undefined
                         ? 'DANG_CHIEU'
-                        : v.choice(data.status, ['DANG_CHIEU', 'NGUNG_CHIEU'] as const, 'status');
+                        : v.choice(data.status, ['DANG_CHIEU', 'SAP_CHIEU', 'NGUNG', 'NGUNG_CHIEU'] as const, 'status');
                 break;
         }
     }
@@ -154,6 +159,45 @@ function completeMovieInput(body: CinemaInput): MovieInput {
     };
 }
 
+function roomLayout(input: CinemaInput): PhysicalSeat[] {
+    if (!Array.isArray(input) || !input.length || input.length > 1000)
+        return v.invalid('seats must contain 1-1000 physical seats.');
+    const positions = new Set<string>(),
+        names = new Set<string>();
+    return input.map((raw) => {
+        const s = v.object(raw, ['row', 'number', 'name', 'type', 'surcharge']),
+            row = v.text(s.row, 'row', 4).toUpperCase(),
+            number = v.positiveId(s.number, 'number');
+        if (!/^[A-Z]{1,4}$/.test(row) || number > 1000)
+            return v.invalid('Seat row must be A-Z and seat number must be 1-1000.');
+        const name = s.name === undefined ? `${row}${number}` : v.text(s.name, 'name', 10);
+        if (positions.has(`${row}:${number}`) || names.has(name))
+            return v.invalid('Duplicate seat position or name.');
+        positions.add(`${row}:${number}`);
+        names.add(name);
+        return {
+            row,
+            number,
+            name,
+            type:
+                s.type === undefined
+                    ? 'THUONG'
+                    : v.choice(s.type, ['THUONG', 'VIP', 'DOI'] as const, 'type'),
+            surcharge: s.surcharge === undefined ? '0.00' : v.money(s.surcharge, 'surcharge'),
+        };
+    });
+}
+
+function active(value: CinemaInput): boolean | undefined {
+    if (value === undefined || typeof value === 'boolean') return value;
+    return v.invalid('active must be a boolean.');
+}
+function requirePatch(body: CinemaInput, keys: string[]) {
+    const data = v.object(body, keys);
+    if (!Object.keys(data).length) return v.invalid('At least one field is required.');
+    return data;
+}
+
 export function createCinemaCatalogService(
     repo: CatalogRepository = cinemaCatalogRepository,
 ): CatalogService {
@@ -165,7 +209,7 @@ export function createCinemaCatalogService(
                 status =
                     query.status === undefined
                         ? 'DANG_CHIEU'
-                        : v.choice(query.status, ['DANG_CHIEU', 'NGUNG_CHIEU'], 'status'),
+                        : v.choice(query.status, ['DANG_CHIEU', 'SAP_CHIEU', 'NGUNG', 'NGUNG_CHIEU'], 'status'),
                 search = query.search === undefined ? '' : v.text(query.search, 'search', 200);
             const result = await repo.movies(page, status, search);
             return {
@@ -178,8 +222,8 @@ export function createCinemaCatalogService(
             return movieDto(found(await repo.movie(id)));
         },
 
-        async cinemas(): Promise<CinemaDto[]> {
-            return (await repo.cinemas()).map((c) => ({
+        async cinemas(includeInactive = false): Promise<CinemaDto[]> {
+            return (await repo.cinemas(includeInactive)).map((c) => ({
                 id: c.id,
                 name: c.ten_cum_rap,
                 address: c.dia_chi,
@@ -209,9 +253,10 @@ export function createCinemaCatalogService(
             }));
         },
 
-        async showtimes(query: CinemaQuery): Promise<PaginatedResult<ShowtimeDto>> {
+        async showtimes(query: CinemaQuery, includeClosed = false): Promise<PaginatedResult<ShowtimeDto>> {
             const page = v.pagination(query),
                 filters = {
+                    includeClosed,
                     movieId:
                         query.movieId === undefined
                             ? undefined
@@ -276,36 +321,44 @@ export function createCinemaCatalogService(
             };
         },
 
+        async updateCinema(id, body) {
+            const data = requirePatch(body, ['name','address','city','active']);
+            if (!repo.updateCinema) throw new AppError(503, 'CATALOG_STORAGE', 'PostgreSQL required.');
+            const row = await repo.updateCinema(id, {
+                name: data.name === undefined ? undefined : v.text(data.name, 'name', 150),
+                address: data.address === undefined ? undefined : v.text(data.address, 'address', 500),
+                city: data.city === undefined ? undefined : v.text(data.city, 'city', 120),
+                active: active(data.active),
+            });
+            return { id: row.id, name: row.ten_cum_rap, address: row.dia_chi, city: row.thanh_pho, active: row.dang_hoat_dong };
+        },
+
+        async updateRoom(id, body) {
+            const data = requirePatch(body, ['name','active','seats']);
+            if (!repo.updateRoom) throw new AppError(503, 'CATALOG_STORAGE', 'PostgreSQL required.');
+            const row = await repo.updateRoom(id, {
+                name: data.name === undefined ? undefined : v.text(data.name, 'name', 60),
+                seats: data.seats === undefined ? undefined : roomLayout(data.seats),
+                active: active(data.active),
+            });
+            return found((await service.rooms(row.id_cum_rap)).find(room => room.id === id));
+        },
+
+        async updateShowtime(id, body) {
+            const data = requirePatch(body, ['startsAt','basePrice','status']);
+            if (!repo.updateShowtime) throw new AppError(503, 'CATALOG_STORAGE', 'PostgreSQL required.');
+            return showtimeDto(await repo.updateShowtime(id, {
+                startsAt: data.startsAt === undefined ? undefined : v.utcDateTime(data.startsAt),
+                basePrice: data.basePrice === undefined ? undefined : v.money(data.basePrice, 'basePrice'),
+                status: data.status === undefined ? undefined : v.choice(data.status, ['MO_BAN','DONG_BAN'] as const, 'status'),
+            }));
+        },
+
         async createRoom(body: CinemaInput): Promise<CreatedRoomDto> {
             const d = v.object(body, ['cinemaId', 'name', 'seats']);
             const cinemaId = v.positiveId(d.cinemaId, 'cinemaId'),
-                name = v.text(d.name, 'name', 100);
-            if (!Array.isArray(d.seats) || !d.seats.length || d.seats.length > 1000)
-                return v.invalid('seats must contain 1-1000 physical seats.');
-            const positions = new Set<string>(),
-                names = new Set<string>();
-            const seats: PhysicalSeat[] = d.seats.map((raw) => {
-                const s = v.object(raw, ['row', 'number', 'name', 'type', 'surcharge']),
-                    row = v.text(s.row, 'row', 4).toUpperCase(),
-                    number = v.positiveId(s.number, 'number');
-                if (!/^[A-Z]{1,4}$/.test(row) || number > 1000)
-                    return v.invalid('Seat row must be A-Z and seat number must be 1-1000.');
-                const name = s.name === undefined ? `${row}${number}` : v.text(s.name, 'name', 20);
-                if (positions.has(`${row}:${number}`) || names.has(name))
-                    return v.invalid('Duplicate seat position or name.');
-                positions.add(`${row}:${number}`);
-                names.add(name);
-                return {
-                    row,
-                    number,
-                    name,
-                    type:
-                        s.type === undefined
-                            ? 'THUONG'
-                            : v.choice(s.type, ['THUONG', 'VIP'] as const, 'type'),
-                    surcharge: s.surcharge === undefined ? 0 : v.money(s.surcharge, 'surcharge'),
-                };
-            });
+                name = v.text(d.name, 'name', 60);
+            const seats = roomLayout(d.seats);
             const room = await repo.createRoom(cinemaId, name, seats);
             return {
                 id: room.id,

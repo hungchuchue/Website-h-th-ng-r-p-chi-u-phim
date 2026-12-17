@@ -1,6 +1,7 @@
 import type { CinemaInput, JsonObject } from '../types/cinema.input.types';
 import { createHash } from 'node:crypto';
 import { AppError } from './logger';
+import { compareCinemaMoney, normalizeCinemaMoney } from './cinema.money';
 import type { Page } from '../types/cinema.types';
 export const invalid = (message: string): never => {
     throw new AppError(400, 'INVALID_REQUEST', message);
@@ -24,18 +25,28 @@ export function positiveId(value: CinemaInput, name = 'id'): number {
         return invalid(`${name} must be a positive SQL integer.`);
     return n;
 }
-export function money(value: CinemaInput, name = 'amount', maximum = 1000000000): number {
-    if (
-        typeof value !== 'number' ||
-        !Number.isFinite(value) ||
-        value < 0 ||
-        value > maximum ||
-        Number(value.toFixed(2)) !== value
-    )
-        return invalid(
-            `${name} must be a non-negative VND amount with at most two decimals (maximum ${maximum}).`,
-        );
+export function bigintId(value: CinemaInput): string {
+    if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return invalid('id must be a positive decimal BIGINT string.');
+    if (BigInt(value) > 9223372036854775807n) return invalid('id exceeds the PostgreSQL BIGINT range.');
     return value;
+}
+export function positiveBigIntId(value: CinemaInput, name = 'id'): string {
+    const source = typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : value;
+    if (typeof source !== 'string' || !/^[1-9]\d*$/.test(source) || BigInt(source) > 9223372036854775807n)
+        return invalid(`${name} must be a positive BIGINT identifier.`);
+    return source;
+}
+export function money(value: CinemaInput, name = 'amount', maximum = 1000000000): string {
+    if (typeof value !== 'number' && typeof value !== 'string')
+        return invalid(`${name} must be a non-negative decimal amount.`);
+    try {
+        const normalized = normalizeCinemaMoney(value);
+        if (compareCinemaMoney(normalized, String(maximum)) > 0)
+            return invalid(`${name} exceeds the maximum ${maximum}.`);
+        return normalized;
+    } catch {
+        return invalid(`${name} must be a precise non-negative VND amount with at most two decimals.`);
+    }
 }
 export function email(value: CinemaInput): string {
     const s = text(value, 'email', 254).toLowerCase();
@@ -105,6 +116,20 @@ export function calendarDate(value: CinemaInput): string | undefined {
         return invalid('date must be a valid YYYY-MM-DD UTC date.');
     return value;
 }
+export function trailerUrl(value: CinemaInput): string | null {
+    if (value === undefined || value === null || value === '') return null;
+    const input = text(value, 'trailerUrl', 2048);
+    let parsed: URL;
+    try { parsed = new URL(input); } catch { return invalid('trailerUrl must be a YouTube video URL.'); }
+    const standard = ['www.youtube.com', 'youtube.com', 'm.youtube.com'].includes(parsed.hostname);
+    const id = standard && parsed.pathname === '/watch' ? parsed.searchParams.get('v') :
+        parsed.hostname === 'youtu.be' ? parsed.pathname.slice(1) :
+        standard && parsed.pathname.startsWith('/embed/') ? parsed.pathname.slice(7) : null;
+    if (parsed.protocol !== 'https:' || parsed.port || parsed.username || parsed.password || !id || !/^[a-zA-Z0-9_-]{11}$/.test(id))
+        return invalid('trailerUrl must identify one HTTPS YouTube video.');
+    return 'https://www.youtube.com/watch?v=' + id;
+}
+
 export function url(value: CinemaInput, name: string, optional?: false): string;
 export function url(value: CinemaInput, name: string, optional: true): string | null;
 export function url(value: CinemaInput, name: string, optional: boolean): string | null;

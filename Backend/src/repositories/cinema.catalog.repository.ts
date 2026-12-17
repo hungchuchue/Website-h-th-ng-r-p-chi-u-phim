@@ -227,7 +227,7 @@ export function createCinemaCatalogRepository(db: CinemaStore = cinemaStore): Ca
             movieId: number,
             roomId: number,
             startsAt: Date,
-            price: number,
+            price: string,
         ): Promise<ShowtimeRecord> {
             return requireSqlRow(
                 await db.execute<ShowtimeRecord>('dbo.sp_tao_suat_chieu', decodeShowtime, (r) =>

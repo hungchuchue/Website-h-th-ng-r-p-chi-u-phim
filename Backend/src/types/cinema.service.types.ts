@@ -1,8 +1,9 @@
+import type { BookingDashboard } from './cinema.repository.types';
+import type { TicketCheckResult } from './cinema.checkin.types';
 import type { AuthDto, AccountDto } from './cinema.auth.types';
 import type {
     BookingDto,
     TicketDto,
-    BookingState,
     TransactionAction,
     TransactionStatus,
 } from './cinema.booking.types';
@@ -26,7 +27,7 @@ export interface CinemaDto {
     id: number;
     name: string;
     address: string;
-    city: string;
+    city: string | null;
     active: boolean;
 }
 
@@ -38,7 +39,7 @@ export interface PhysicalSeatDto {
     number: number;
     name: string;
     type: SeatType;
-    surcharge: number;
+    surcharge: string;
 }
 
 export interface RoomDto {
@@ -62,7 +63,7 @@ export interface SeatDto {
     row: string;
     number: number;
     type: SeatType;
-    price: number;
+    price: string;
     status: SeatStatus;
     expiresAt: Date | null;
 }
@@ -98,13 +99,15 @@ export interface TransactionStepDto {
 export interface StartPaymentDto extends PaymentDto {
     simulationRequired: boolean;
     paymentUrl: string | null;
-    expiresAt: Date;
+    expiresAt: Date | null;
 }
 
 export interface PaymentCallbackDto {
     paymentReference: string;
     status: PaymentStatus;
     reconciliationRequired?: boolean;
+    gatewayStatus?: string;
+    retryAfter?: number;
 }
 
 export interface OutboxDto {
@@ -115,22 +118,18 @@ export interface OutboxDto {
     type: OutboxType;
     status: OutboxStatus;
     attempts: number;
-    procedureFailures: number;
+    procedureFailures: number | null;
     retryAt: Date;
     lockedUntil: Date | null;
     requiresReview: boolean;
     lastError: string | null;
 }
 
-export interface DashboardDto {
-    bookingsByStatus: { status: BookingState; count: number }[];
-    revenue: number;
-    currency: string;
-    issuedTickets: number;
-    failedOutboxEvents: number;
-}
+export type { BookingDashboard as DashboardDto } from './cinema.repository.types';
 
 export type CinemaEndpointDto =
+    | { scheduled: boolean }
+    | TicketCheckResult
     | AuthDto
     | AccountDto
     | MovieDto
@@ -150,5 +149,5 @@ export type CinemaEndpointDto =
     | TicketDto
     | TicketDto[]
     | TransactionStepDto[]
-    | DashboardDto
+    | BookingDashboard
     | OutboxDto[];

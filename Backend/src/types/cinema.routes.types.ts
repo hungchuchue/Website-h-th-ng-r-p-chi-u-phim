@@ -17,6 +17,7 @@ export interface CinemaPorts {
         | 'seats'
         | 'createMovie'
         | 'updateMovie'
+        | 'updateCinema' | 'updateRoom' | 'updateShowtime'
         | 'createCinema'
         | 'createRoom'
         | 'createShowtime'
@@ -25,13 +26,14 @@ export interface CinemaPorts {
         BookingService,
         'hold' | 'history' | 'get' | 'cancel' | 'tickets' | 'ticket' | 'steps'
     >;
-    payments: Pick<PaymentService, 'start' | 'status' | 'webhook'>;
+    payments: Pick<PaymentService, 'start' | 'status' | 'webhook' | 'notification' | 'reconcile' | 'verify'>;
     outbox: Pick<OutboxRepository, 'list'>;
     dashboard: () => Promise<DashboardResult>;
     admin: CinemaAdminService;
 }
 export interface CinemaRouterOptions {
     enabled?: () => boolean;
+    authEnabled?: () => boolean;
     environment?: string;
     ports?: Partial<CinemaPorts>;
 }

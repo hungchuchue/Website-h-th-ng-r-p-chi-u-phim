@@ -9,6 +9,9 @@ import type {
     RefundResult,
 } from '../types/cinema.types';
 import * as v from '../utils/cinema.validation';
+import { normalizeCinemaMoney } from '../utils/cinema.money';
+import { VNPayGateway } from './cinema.vnpay';
+
 export function parseCallback(body: CinemaInput): PaymentCallback {
     const d = v.object(body, [
         'bookingId',
@@ -37,7 +40,7 @@ export function canonicalCallback(p: PaymentCallback): string {
         p.bookingId,
         p.paymentReference,
         p.transactionId,
-        p.amount.toFixed(2),
+        normalizeCinemaMoney(p.amount),
         p.currency,
         p.status,
         p.timestamp,
@@ -108,6 +111,7 @@ export function simulatorAvailable(): boolean {
 }
 export function paymentGateway(): PaymentGateway {
     const c = cinemaSettings();
+    if (c.paymentProvider === 'vnpay') return VNPayGateway.fromEnvironment();
     if (c.paymentProvider !== 'simulator')
         throw new AppError(
             503,

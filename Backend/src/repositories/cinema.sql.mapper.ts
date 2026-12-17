@@ -1,3 +1,4 @@
+import { normalizeCinemaMoney } from '../utils/cinema.money';
 import type { AccountRow } from '../types/cinema.auth.types';
 import type {
     BookingRow,
@@ -23,6 +24,7 @@ import type {
 import type { SqlRow, SqlScalar } from '../types/cinema.sql.types';
 
 const bookingStates = [
+    'KHOI_TAO',
     'CHO_THANH_TOAN',
     'DA_THANH_TOAN',
     'HOAN_TAT',
@@ -32,7 +34,14 @@ const bookingStates = [
     'CHO_HOAN_TIEN',
     'DA_HOAN_TIEN',
 ] as const;
-const paymentStates = ['CHO', 'THANH_CONG', 'THAT_BAI', 'CHO_HOAN_TIEN', 'DA_HOAN_TIEN'] as const;
+const paymentStates = [
+    'CHO',
+    'THANH_CONG',
+    'THAT_BAI',
+    'CHO_HOAN_TIEN',
+    'DA_HOAN',
+    'DA_HOAN_TIEN',
+] as const;
 
 function invalid(column: string): never {
     throw new Error(`Invalid Cinema SQL result column: ${column}.`);
@@ -77,12 +86,14 @@ function optionalCount(row: SqlRow, column: string): number | undefined {
     return row[column] === undefined ? undefined : count(row, column);
 }
 
-function money(row: SqlRow, column: string): number {
+function money(row: SqlRow, column: string): string {
     const value = row[column];
-    if (typeof value !== 'number' || !Number.isFinite(value)) {
+    if (typeof value !== 'number' && typeof value !== 'string') return invalid(column);
+    try {
+        return normalizeCinemaMoney(value);
+    } catch {
         return invalid(column);
     }
-    return value;
 }
 
 function bit(row: SqlRow, column: string): boolean {
@@ -144,14 +155,14 @@ export function decodeMovie(row: SqlRow): MovieRow {
     return {
         id: id(row, 'id'),
         ten_phim: text(row, 'ten_phim'),
-        mo_ta: text(row, 'mo_ta'),
-        the_loai: text(row, 'the_loai'),
-        dao_dien: text(row, 'dao_dien'),
+        mo_ta: nullableText(row, 'mo_ta'),
+        the_loai: nullableText(row, 'the_loai'),
+        dao_dien: nullableText(row, 'dao_dien'),
         thoi_luong: integer(row, 'thoi_luong'),
-        ngay_khoi_chieu: date(row, 'ngay_khoi_chieu'),
-        poster_url: text(row, 'poster_url'),
+        ngay_khoi_chieu: nullableDate(row, 'ngay_khoi_chieu'),
+        poster_url: nullableText(row, 'poster_url'),
         trailer_url: nullableText(row, 'trailer_url'),
-        trang_thai: state(row.trang_thai, ['DANG_CHIEU', 'NGUNG_CHIEU'], 'trang_thai'),
+        trang_thai: state(row.trang_thai, ['DANG_CHIEU', 'SAP_CHIEU', 'NGUNG', 'NGUNG_CHIEU'], 'trang_thai'),
     };
 }
 
@@ -160,7 +171,7 @@ export function decodeCinema(row: SqlRow): CinemaRow {
         id: id(row, 'id'),
         ten_cum_rap: text(row, 'ten_cum_rap'),
         dia_chi: text(row, 'dia_chi'),
-        thanh_pho: text(row, 'thanh_pho'),
+        thanh_pho: nullableText(row, 'thanh_pho'),
         dang_hoat_dong: bit(row, 'dang_hoat_dong'),
     };
 }
@@ -181,7 +192,7 @@ export function decodePhysicalSeat(row: SqlRow): PhysicalSeatRow {
         hang_ghe: text(row, 'hang_ghe'),
         so_ghe: integer(row, 'so_ghe'),
         ten_ghe: text(row, 'ten_ghe'),
-        loai_ghe: state(row.loai_ghe, ['THUONG', 'VIP'], 'loai_ghe'),
+        loai_ghe: state(row.loai_ghe, ['THUONG', 'VIP', 'DOI'], 'loai_ghe'),
         phu_thu: money(row, 'phu_thu'),
     };
 }
@@ -194,7 +205,7 @@ export function decodeShowtime(row: SqlRow): ShowtimeRow {
         bat_dau_luc: date(row, 'bat_dau_luc'),
         ket_thuc_luc: date(row, 'ket_thuc_luc'),
         gia_co_ban: money(row, 'gia_co_ban'),
-        trang_thai: state(row.trang_thai, ['MO_BAN', 'DONG'], 'trang_thai'),
+        trang_thai: state(row.trang_thai, ['MO_BAN', 'DONG_BAN', 'HUY', 'DONG'], 'trang_thai'),
         ten_phim: optionalText(row, 'ten_phim'),
         ten_phong: optionalText(row, 'ten_phong'),
         ten_cum_rap: optionalText(row, 'ten_cum_rap'),
@@ -208,7 +219,7 @@ export function decodeSeat(row: SqlRow): SeatRow {
         ten_ghe: text(row, 'ten_ghe'),
         hang_ghe: text(row, 'hang_ghe'),
         so_ghe: integer(row, 'so_ghe'),
-        loai_ghe: state(row.loai_ghe, ['THUONG', 'VIP'], 'loai_ghe'),
+        loai_ghe: state(row.loai_ghe, ['THUONG', 'VIP', 'DOI'], 'loai_ghe'),
         gia_ve: money(row, 'gia_ve'),
         trang_thai: state(row.trang_thai, ['TRONG', 'DANG_GIU', 'DA_BAN'], 'trang_thai'),
         het_han_luc: nullableDate(row, 'het_han_luc'),
@@ -223,7 +234,7 @@ export function decodeBooking(row: SqlRow): BookingRow {
         ma_don: text(row, 'ma_don'),
         tong_tien: money(row, 'tong_tien'),
         trang_thai: state(row.trang_thai, bookingStates, 'trang_thai'),
-        het_han_luc: date(row, 'het_han_luc'),
+        het_han_luc: nullableDate(row, 'het_han_luc'),
         tao_luc: date(row, 'tao_luc'),
         ly_do_that_bai: nullableText(row, 'ly_do_that_bai'),
         replayed: row.replayed === undefined ? undefined : bit(row, 'replayed'),
@@ -267,7 +278,7 @@ export function decodePayment(row: SqlRow): PaymentRow {
         ma_giao_dich_cong: nullableText(row, 'ma_giao_dich_cong'),
         ma_hoan_tien: nullableText(row, 'ma_hoan_tien'),
         thoi_gian_tao: date(row, 'thoi_gian_tao'),
-        thoi_gian_cap_nhat: date(row, 'thoi_gian_cap_nhat'),
+        thoi_gian_cap_nhat: nullableDate(row, 'thoi_gian_cap_nhat'),
     };
 }
 
@@ -279,14 +290,14 @@ export function decodePaymentResult(row: SqlRow): PaymentResultRow {
 
 export function decodeTicket(row: SqlRow): TicketRow {
     return {
-        id: id(row, 'id'),
+        id: bigIntId(row, 'id'),
         id_don_hang: id(row, 'id_don_hang'),
         id_suat_chieu: id(row, 'id_suat_chieu'),
         id_ghe: id(row, 'id_ghe'),
         ma_ve: text(row, 'ma_ve'),
         qr_token: text(row, 'qr_token'),
         gia_ve: money(row, 'gia_ve'),
-        trang_thai: state(row.trang_thai, ['HOP_LE'], 'trang_thai'),
+        trang_thai: state(row.trang_thai, ['HOP_LE', 'DA_SU_DUNG', 'DA_HUY'], 'trang_thai'),
         ten_phim: text(row, 'ten_phim'),
         bat_dau_luc: date(row, 'bat_dau_luc'),
         ten_phong: text(row, 'ten_phong'),
@@ -300,7 +311,7 @@ export function decodeTransactionStep(row: SqlRow): TransactionStepRow {
         id: bigIntId(row, 'id'),
         ten_buoc: text(row, 'ten_buoc'),
         hanh_dong: state(row.hanh_dong, ['THUC_HIEN', 'BU_TRU'], 'hanh_dong'),
-        trang_thai: state(row.trang_thai, ['CHO', 'THANH_CONG', 'THAT_BAI'], 'trang_thai'),
+        trang_thai: state(row.trang_thai, ['CHO', 'BAT_DAU', 'THANH_CONG', 'THAT_BAI'], 'trang_thai'),
         thong_diep: nullableText(row, 'thong_diep'),
         tao_luc: date(row, 'tao_luc'),
     };
@@ -311,8 +322,8 @@ export function decodeOutbox(row: SqlRow): OutboxEvent {
         id: bigIntId(row, 'id'),
         event_key: text(row, 'event_key'),
         id_don_hang: id(row, 'id_don_hang'),
-        trang_thai: state(row.trang_thai, ['CHO', 'THAT_BAI', 'HOAN_TAT'], 'trang_thai'),
-        so_lan_thu: count(row, 'so_lan_thu'),
+        trang_thai: state(row.trang_thai, ['CHO', 'DANG_XU_LY', 'THAT_BAI', 'HOAN_TAT'], 'trang_thai'),
+        so_lan_thu: row.so_lan_thu === null ? null : count(row, 'so_lan_thu'),
         so_lan_xu_ly: count(row, 'so_lan_xu_ly'),
         xu_ly_sau: date(row, 'xu_ly_sau'),
         lock_token: nullableText(row, 'lock_token'),
@@ -337,7 +348,7 @@ export function decodeCount(row: SqlRow): { count: number } {
     return { count: count(row, 'count') };
 }
 
-export function decodeRevenue(row: SqlRow): { revenue: number } {
+export function decodeRevenue(row: SqlRow): { revenue: string } {
     return { revenue: money(row, 'revenue') };
 }
 

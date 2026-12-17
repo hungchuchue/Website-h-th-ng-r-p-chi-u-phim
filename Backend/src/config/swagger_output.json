@@ -7,42 +7,72 @@
   },
   "servers": [
     {
-      "url": "http://localhost:3002/api/v1",
+      "url": "http://localhost:3003/api/v1",
       "description": "HTTP"
     },
     {
-      "url": "https://localhost:3002/api/v1",
-      "description": "HTTPS via deployment TLS proxy"
+      "url": "https://filing-numerate-capsize.ngrok-free.dev/api/v1",
+      "description": "HTTPS"
+    },
+    {
+      "url": "/api/v1",
+      "description": "Same origin"
     }
   ],
   "tags": [
     {
-      "name": "Auth",
+      "name": "Authentication",
       "description": "Administrator login and authenticated account details."
     }
   ],
   "paths": {
     "/auth/login": {
       "post": {
-        "description": "",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Log in as the configured CMS administrator",
+        "description": "Enter the configured username in email. The returned data.accessToken is a CMS JWT. For Cinema administration use POST /cinema/auth/login with accountType ADMIN.",
+        "operationId": "cmsAdminLogin",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "CMS administrator signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSuccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
+        "security": [],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "email": {
-                    "example": "any"
-                  },
-                  "password": {
-                    "example": "any"
-                  }
-                }
+                "$ref": "#/components/schemas/AdminLoginRequest"
               }
             }
           }
@@ -55,7 +85,8 @@
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer",
-        "bearerFormat": "JWT"
+        "bearerFormat": "JWT",
+        "description": "CMS JWT issued by POST /auth/login for legacy CMS endpoints."
       }
     },
     "schemas": {
@@ -65,19 +96,17 @@
           "email",
           "password"
         ],
-        "additionalProperties": false,
         "properties": {
           "email": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 255,
+            "description": "Configured administrator username (ADMIN_EMAIL)",
             "example": "admin"
           },
           "password": {
             "type": "string",
             "format": "password",
             "minLength": 1,
-            "maxLength": 1024,
             "example": "<admin-password>",
             "writeOnly": true
           }

@@ -18,7 +18,7 @@ test('hold input rejects duplicate, foreign-shaped and overflowing identifiers a
     for (const x of ['', 'with space', 'x'.repeat(129)]) assert.throws(() => v.idempotencyKey(x));
 });
 test('money and dates are validated without silently normalizing malformed values', () => {
-    assert.equal(v.money(0.29), 0.29);
+    assert.equal(v.money(0.29), '0.29');
     assert.throws(() => v.money(1.001));
     assert.throws(() => v.money(-1));
     assert.throws(() => v.money(Infinity));
@@ -32,7 +32,7 @@ test('money and dates are validated without silently normalizing malformed value
 });
 test('Cinema stays opt-in and hold duration is bounded to five through ten minutes', () => {
     assert.equal(cinemaEnabled({}), false);
-    assert.equal(cinemaSettings({}).holdMinutes, 7);
+    assert.equal(cinemaSettings({}).holdMinutes, 10);
     assert.throws(() => cinemaSettings({ CINEMA_HOLD_MINUTES: '4' }));
     assert.throws(() => cinemaSettings({ CINEMA_HOLD_MINUTES: '11' }));
     assert.throws(() => cinemaSqlConfig({}), /Missing SQL Server configuration/);
@@ -43,4 +43,13 @@ test('migration package is ordered and contains ten reviewable batches', async (
     assert.equal(files[0]!.name, '001_schema.sql');
     assert.equal(files[9]!.name, '010_sp_xac_nhan_hoan_tien.sql');
     assert(files.every((f) => /^[a-f0-9]{64}$/.test(f.checksum)));
+});
+
+test('movie trailers use a canonical HTTPS YouTube video URL', () => {
+    const id = 'fDUFP7EeXLE';
+    for (const url of [`https://youtu.be/${id}`, `https://www.youtube.com/embed/${id}`, `https://m.youtube.com/watch?v=${id}&t=4`])
+        assert.equal(v.trailerUrl(url), `https://www.youtube.com/watch?v=${id}`);
+    for (const url of ['https://example.com/trailer', `https://youtube.com.example.org/watch?v=${id}`, 'https://youtu.be/invalid', `http://youtu.be/${id}`])
+        assert.throws(() => v.trailerUrl(url));
+    assert.equal(v.trailerUrl(null), null);
 });

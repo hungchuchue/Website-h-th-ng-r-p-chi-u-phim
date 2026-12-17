@@ -4,7 +4,8 @@
   "private": true,
   "description": "Cinema Backend with Express, TypeScript and PostgreSQL.",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "node scripts/run-cinema-dev.cjs",
+    "dev:test": "node scripts/run-cinema-dev.cjs --isolated-test",
     "start": "node dist/src/index.js",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "swagger": "node --import tsx src/config/swagger.ts",
@@ -12,10 +13,13 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "cinema:db:migrate": "node --import tsx src/scripts/cinema.migrate.ts up",
     "cinema:db:status": "node --import tsx src/scripts/cinema.migrate.ts status",
+    "cinema:accounts:setup": "node --import tsx src/scripts/cinema.postgres-auth-setup.ts",
     "cinema:create-admin": "node --import tsx src/scripts/cinema.create-admin.ts",
     "cinema:simulate-payment": "node --import tsx src/scripts/cinema.simulate-payment.ts",
     "cinema:openapi": "node --import tsx src/scripts/cinema.export-openapi.ts",
     "cinema:test": "node --import tsx --test tests/cinema/unit/*.test.ts",
+    "cinema:test:qas": "node scripts/cinema-qas.cjs",
+    "cinema:test:vnpay": "node --import tsx --test tests/cinema/integration/vnpay-postgres.test.ts",
     "cinema:test:integration": "node --import tsx --test tests/cinema/integration/*.test.ts"
   },
   "engines": {
@@ -26,6 +30,7 @@
     "cors": "2.8.6",
     "dotenv": "18.0.9",
     "express": "5.3.0",
+    "express-rate-limit": "8.7.0",
     "helmet": "8.3.0",
     "jsonwebtoken": "9.0.3",
     "mssql": "12.7.13",

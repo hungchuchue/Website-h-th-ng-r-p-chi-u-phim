@@ -1,0 +1,27 @@
+{
+  "checkedAt": "2026-11-01T09:14:45.930Z",
+  "source": "real Vite proxy and configured Neon",
+  "checks": {
+    "registrationHttp": 201,
+    "duplicateHttp": 409,
+    "invalidInputHttp": 400,
+    "roleInjectionHttp": 400,
+    "wrongPasswordHttp": 401,
+    "customerAsAdminHttp": 401,
+    "loginHttp": 200,
+    "currentUserHttp": 200,
+    "moviesHttp": 503,
+    "openapiHttp": 200,
+    "loginAfterRestartHttp": 200,
+    "accountSurvivesRestart": true,
+    "verificationAccountCleaned": true
+  },
+  "database": {
+    "accountId": 1,
+    "maskedEmail": "troond-auth-check-***@example.test",
+    "createdAt": "2026-11-01T09:14:46.226Z",
+    "passwordIsHashed": true,
+    "argon2idVerified": true,
+    "active": true
+  }
+}

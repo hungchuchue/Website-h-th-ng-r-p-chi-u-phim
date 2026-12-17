@@ -1,8 +1,7 @@
 export type CinemaRole = 'CUSTOMER' | 'ADMIN';
-export interface CinemaIdentity {
-    id: number;
-    role: CinemaRole;
-}
+export type CinemaIdentity =
+    | { role: 'CUSTOMER'; id: number }
+    | { role: 'ADMIN'; username: string };
 export interface AccountRow {
     id: number;
     email: string;
@@ -10,21 +9,21 @@ export interface AccountRow {
     ho_ten: string;
     dang_hoat_dong: boolean;
 }
-export interface CinemaJwtClaims {
-    role: CinemaRole;
-    userId: number;
-    type: 'access';
-    sub: string;
-}
-export interface AccountDto {
+export interface CustomerAccount {
+    role: 'CUSTOMER';
     id: number;
     email: string;
     displayName: string;
-    role: CinemaRole;
 }
-export interface AuthDto {
+export interface AdminAccount {
+    role: 'ADMIN';
+    username: string;
+    displayName: string;
+}
+export type AccountDto = CustomerAccount | AdminAccount;
+export interface AuthDto<T extends AccountDto = AccountDto> {
     accessToken: string;
     tokenType: 'Bearer';
     expiresIn: number;
-    user: AccountDto;
+    user: T;
 }

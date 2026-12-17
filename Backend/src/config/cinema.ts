@@ -1,7 +1,13 @@
+import defaults from './server-defaults.json';
 import type { CinemaSettings } from '../types/cinema.config.types';
 import type { config as SqlConfig } from 'mssql';
 export function cinemaEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
     return env.CINEMA_ENABLED === 'true';
+}
+export function cinemaPostgresAuthEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+    const storage = env.CINEMA_AUTH_STORAGE;
+    if (storage && storage !== 'postgres' && storage !== 'sqlserver') throw new Error('CINEMA_AUTH_STORAGE must be postgres or sqlserver');
+    return storage === 'postgres';
 }
 function integer(
     value: string | undefined,
@@ -19,15 +25,15 @@ export function cinemaSettings(env: NodeJS.ProcessEnv = process.env): CinemaSett
     return {
         enabled: cinemaEnabled(env),
         environment: env.NODE_ENV || 'development',
-        holdMinutes: integer(env.CINEMA_HOLD_MINUTES, 7, 5, 10, 'CINEMA_HOLD_MINUTES'),
+        holdMinutes: integer(env.CINEMA_HOLD_MINUTES, 10, 5, 10, 'CINEMA_HOLD_MINUTES'),
         jwtSecret: env.CINEMA_JWT_SECRET || '',
         issuer: 'troond-cinema',
         audience: 'troond-cinema-api',
         jwtTtl: 900,
         workers: env.CINEMA_WORKERS_ENABLED !== 'false',
         simulatorSecret: env.CINEMA_SIMULATOR_SECRET || '',
-        paymentProvider: env.CINEMA_PAYMENT_PROVIDER || 'simulator',
-        baseUrl: env.CINEMA_PUBLIC_URL || `http://localhost:${env.PORT || '3002'}`,
+        paymentProvider: env.CINEMA_PAYMENT_PROVIDER || (env.NODE_ENV === 'production' ? '' : 'simulator'),
+        baseUrl: env.CINEMA_PUBLIC_URL || `http://localhost:${env.PORT || defaults.port}`,
     };
 }
 export function requireCinemaJwt(env: NodeJS.ProcessEnv = process.env): CinemaSettings {

@@ -1,0 +1,192 @@
+{
+  "status": "PLAN_ONLY_AWAITING_APPROVAL",
+  "reportCreatedAt": "2026-11-01T17:04:49.068673+00:00",
+  "inspectionMode": "READ_ONLY database and source inspection; no branch/schema/data/code/environment changes",
+  "database": {
+    "projectId": "silent-violet-44717154",
+    "branchId": "br-red-glade-b4lynw4s",
+    "branchName": "production",
+    "databaseName": "neondb",
+    "matchesExistingDatabaseUrl": true,
+    "existingDevBranch": false
+  },
+  "schemaComparison": {
+    "public.users": {
+      "exists": true,
+      "columns": {
+        "id": "integer identity primary key",
+        "name": "text not null",
+        "email": "text not null",
+        "password_hash": "text not null; Argon2id prefix check",
+        "role": "CUSTOMER | ADMIN",
+        "is_active": "boolean not null",
+        "created_at": "timestamptz",
+        "updated_at": "timestamptz"
+      },
+      "uniqueEmailRoleIndex": [
+        "lower(email)",
+        "role"
+      ],
+      "action": "UNCHANGED"
+    },
+    "cinemaSchemaExists": false,
+    "cinemaBusinessTablesFound": [],
+    "applicationFunctionsOrProceduresFound": [],
+    "expectedBusinessTablesDerivedFromExistingSqlServerMigrations": [
+      "phim",
+      "cum_rap",
+      "phong_chieu",
+      "ghe",
+      "suat_chieu",
+      "don_hang",
+      "ghe_suat_chieu",
+      "chi_tiet_don_hang",
+      "thanh_toan",
+      "ve",
+      "buoc_giao_dich",
+      "outbox_su_kien"
+    ],
+    "providedNeonBusinessSqlFilesLocated": false,
+    "existingRelevantPostgresMigration": "Backend/migrations/postgres/001_cinema_users.sql",
+    "sqlServerMigrationSource": "Backend/migrations/cinema/001_schema.sql through 010_sp_xac_nhan_hoan_tien.sql",
+    "comparisonLimit": "Missing object inventory is verified. Exact comparison with the referenced Neon Cinema SQL cannot be completed until those files are provided; current PostgreSQL business names are proposals derived from SQL Server."
+  },
+  "sqlServerRepositories": [
+    {
+      "file": "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/repositories/cinema.store.repository.ts",
+      "reason": "mssql request/input/execute and SQL Server pool"
+    },
+    {
+      "file": "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/repositories/cinema.catalog.repository.ts",
+      "reason": "dbo, T-SQL pagination/OUTPUT/OPENJSON, atomic room/movie edits, showtime procedure"
+    },
+    {
+      "file": "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/repositories/cinema.booking.repository.ts",
+      "reason": "SQL Server TVP, seven transaction procedures, ownership/history/ticket/dashboard queries"
+    },
+    {
+      "file": "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/repositories/cinema.outbox.repository.ts",
+      "reason": "UPDLOCK/READPAST/OUTPUT, lease token and retry updates"
+    },
+    {
+      "file": "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/repositories/cinema.auth.repository.ts",
+      "reason": "legacy SQL Server Cinema auth adapter; leave unchanged, active PostgreSQL auth is already separate"
+    }
+  ],
+  "coreFunctionMapping": [
+    {
+      "existing": "dbo.sp_tao_suat_chieu",
+      "proposed": "cinema.fn_tao_suat_chieu"
+    },
+    {
+      "existing": "dbo.sp_tao_don_va_giu_ghe",
+      "proposed": "cinema.fn_tao_don_va_giu_ghe"
+    },
+    {
+      "existing": "dbo.sp_bat_dau_thanh_toan",
+      "proposed": "cinema.fn_bat_dau_thanh_toan"
+    },
+    {
+      "existing": "dbo.sp_xu_ly_ket_qua_thanh_toan",
+      "proposed": "cinema.fn_xu_ly_ket_qua_thanh_toan"
+    },
+    {
+      "existing": "dbo.sp_phat_hanh_ve",
+      "proposed": "cinema.fn_phat_hanh_ve"
+    },
+    {
+      "existing": "dbo.sp_giai_phong_ghe_het_han",
+      "proposed": "cinema.fn_giai_phong_ghe_het_han"
+    },
+    {
+      "existing": "dbo.sp_huy_don_chua_thanh_toan",
+      "proposed": "cinema.fn_huy_don_chua_thanh_toan"
+    },
+    {
+      "existing": "dbo.sp_xac_nhan_hoan_tien",
+      "proposed": "cinema.fn_xac_nhan_hoan_tien"
+    }
+  ],
+  "plannedNewFiles": [
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/migrations/postgres/002_cinema_business_schema.sql",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/migrations/postgres/003_cinema_business_functions.sql",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/repositories/cinema.postgres-store.repository.ts",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/repositories/cinema.postgres.mapper.ts",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/repositories/cinema.postgres-catalog.repository.ts",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/repositories/cinema.postgres-booking.repository.ts",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/repositories/cinema.postgres-outbox.repository.ts",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/repositories/cinema.persistence.ts",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/scripts/cinema.postgres-migrate.ts",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/utils/cinema.postgres-schema.ts",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/tests/cinema/integration/postgres-business.test.ts"
+  ],
+  "plannedModifiedFiles": [
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/types/cinema.repository.types.ts",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/services/cinema.catalog.service.ts",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/services/cinema.booking.service.ts",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/services/cinema.payment.service.ts",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/services/cinema.admin.service.ts",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/routes/cinema.routes.ts",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/jobs/cinema.runtime.ts",
+    "/Users/redstore/Documents/Website-h-th-ng-r-p-chi-u-phim/Backend/src/jobs/cinema.outbox.worker.ts"
+  ],
+  "implementationBoundaries": [
+    "No authentication, JWT, request/response DTO, API path, frontend, legacy CMS, existing connection configuration, dependency or existing migration changes.",
+    "Application PostgreSQL adapter imports the existing src/config/database.ts pool. No second application pool; no global pg type parser changes.",
+    "Storage-neutral method ports remove service coupling to readonly db:mssql without altering HTTP DTOs; keep existing SQL Server adapters for their original mode.",
+    "Only new cinema tables/functions/indexes and migration metadata. Existing public.users is referenced, never altered; exact schema checks stop on incompatible preexisting objects.",
+    "12 business tables; if migration ledger is used it is a separate technical table cinema.schema_migrations, not a 13th business entity.",
+    "New cinema.don_hang.id_khach_hang integer FK references existing public.users(id). Reservation validates active CUSTOMER and uses JWT identity, never client supplied ownership or a new customer-ID system.",
+    "Keep integer IDs as numbers, transaction/outbox bigint IDs as strings, local validated numeric/date conversion preserving current DTOs and VND semantics.",
+    "PostgreSQL functions use parameters, integer[]/jsonb inputs, row/advisory transaction locks and unique constraints. No TVP, OUTPUT or T-SQL request objects passed to pg.",
+    "Map PostgreSQL SQLSTATE and domain failures to existing AppError HTTP contract. Do not weaken auth or return successful placeholders.",
+    "Existing CINEMA_ENABLED flag remains respected. Development activation may use a process-only override after approval; never rewrite .env.",
+    "No ETL or transfer of existing SQL Server production data is included."
+  ],
+  "businessInvariants": [
+    "Atomic all-or-nothing hold; one owner per showtime/seat; stable lock order; retry same key/payload; different payload with same key conflicts.",
+    "Showtime room overlaps rejected under transaction locking; preserve room/movie update guards.",
+    "Hold duration 5..10 minutes, default7; expiry evaluated against database clock after locks, not frontend clock; expiry/cancel release only unpaid held seats.",
+    "Verified timely payment sells exactly the expected owned seats and enqueues ticket outbox atomically.",
+    "Failure compensation, late or mismatched success, duplicate/contradictory callbacks and UNKNOWN outcomes preserve existing reconciliation/refund behavior without issuing invalid tickets.",
+    "Payment commit is independent of ticket issuance. Ticket failure cannot roll back money or release sold seats. Failure audit/retry needs a separate committed transaction or a structured internal function result, since PostgreSQL functions cannot reproduce T-SQL rollback/commit/throw literally.",
+    "Ticket unique(showtime,seat) and cryptographically random 64-hex qrToken; issue only after confirmed payment and sold-seat validation.",
+    "Outbox claim uses FOR UPDATE SKIP LOCKED with atomic lease update, fencing token, bounded retry5, heartbeat and idempotent issue/refund."
+  ],
+  "approvalSequence": [
+    "Receive referenced Neon Cinema SQL files, or explicit approval to translate the current SQL Server migrations as canonical business rules.",
+    "Approve dev-only implementation and isolated schema-only development branch; copy account structure, not production emails/password hashes. Create test customers only on that branch.",
+    "Prepare additive numbered migrations without editing 001_cinema_users.sql or SQL Server migration history. Use direct branch connection for DDL and the existing pooled connection path for app traffic, with process-only test overrides.",
+    "Validate real SQL functions/transactions, idempotent migration rerun, API contracts, auth regression and two-customer seat contention against that branch.",
+    "Present tested migration/code diff and real evidence. Obtain separate explicit production approval before any production DDL/data writes or activation."
+  ],
+  "verificationAfterApproval": [
+    "Reuse existing dev process if correctly targeted; otherwise bounded npm run dev session on verified port3002; health/OpenAPI and frontend proxy.",
+    "Movies reads genuine Neon catalog; empty catalog returns honest empty pagination, no production sample movie data.",
+    "Register/login/me against branch customer rows; cross-owner booking/ticket access rejected; CUSTOMER/ADMIN guards unchanged.",
+    "Two concurrent real customer API holds for one seat: exactly one success, one409; database confirms one active owner.",
+    "Same idempotency key/payload replay; different payload409; failed multi-seat hold leaves no partial mutation.",
+    "5-minute/7-minute/10-minute deadlines, expiration worker vs payment callback race, cancellation and seat reallocation.",
+    "Signed development-only success/failure/late/duplicate/UNKNOWN callbacks; ticket issuance failure and eventual retry; refund compensation; outbox lease competition.",
+    "Production data, public.users schema, existing migrations, CMS auth, .env, dependencies and both dist checksums preserved."
+  ],
+  "observedBlockers": [
+    "Referenced Neon Cinema business SQL files are not present in available repository/attachments.",
+    "Only production branch currently exists; no development branch has been created in this inspection.",
+    "Cinema schema/tables/functions are all missing.",
+    "Router explicitly excludes PostgreSQL-auth mode from business APIs; runtime skips its expiry/outbox workers.",
+    "CINEMA_ENABLED=false; simulator signing secret is not configured. Signed payment API tests need explicit development-only process configuration after approval.",
+    "No production gateway integration is included or verified."
+  ],
+  "currentResults": {
+    "databaseConnection": "PASS",
+    "usersSchemaInspection": "PASS",
+    "businessObjectInventory": "PASS (missing verified)",
+    "exactProvidedSqlComparison": "BLOCKED",
+    "neonBusinessIntegration": "BLOCKED pending approved implementation",
+    "devBranchValidation": "BLOCKED pending approval",
+    "bothDistUnchanged": true,
+    "distFiles": 68
+  },
+  "changesThisInspection": "This JSON report only; no application code or database writes."
+}

@@ -1,19 +1,13 @@
 import { Pool } from 'pg';
 import { config } from './index';
+import { postgresPoolConfig } from './postgres';
 
 // Create a connection pool using the provided database URL
-const pool = new Pool({
-    connectionString: config.dbUrl,
-    // Require SSL in production to prevent man-in-the-middle attacks
-    ssl: config.env === 'production' && process.env.DB_REQUIRE_SSL !== 'false' ? { rejectUnauthorized: true } : false,
-    max: 20, // Max clients in pool
-    idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 2000,
-});
+const pool = new Pool(postgresPoolConfig(config.dbUrl, config.env, process.env.DB_REQUIRE_SSL !== 'false'));
 
-pool.on('error', (err, client) => {
-    // Log unexpected errors on idle clients
-    console.error('Unexpected error on idle database client', err);
+pool.on('error', (err) => {
+    const code = 'code' in err && typeof err.code === 'string' ? err.code : 'UNKNOWN';
+    console.error('[Database] Idle connection failed', { code });
 });
 
 export default pool;

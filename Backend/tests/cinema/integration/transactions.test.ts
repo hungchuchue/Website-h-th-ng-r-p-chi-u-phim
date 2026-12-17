@@ -1,3 +1,4 @@
+import { testAdminLogin } from './admin-credentials';
 import { createCinemaAuthRepository } from '../../../src/repositories/cinema.auth.repository';
 import { createCinemaCatalogRepository } from '../../../src/repositories/cinema.catalog.repository';
 import { createCinemaBookingRepository } from '../../../src/repositories/cinema.booking.repository';
@@ -83,15 +84,9 @@ before(async () => {
         b = await accounts.create(`${runId}.b@example.test`, hash, 'Integration Customer B');
     customerA = a.id;
     customerB = b.id;
-    const admin = await accounts.create(
-        `${runId}.admin@example.test`,
-        hash,
-        'Integration Administrator',
-        'ADMIN',
-    );
     tokenA = (await auth.login({ email: a.email, password })).accessToken;
     tokenB = (await auth.login({ email: b.email, password })).accessToken;
-    adminToken = (await auth.login({ email: admin.email, password, accountType: 'ADMIN' }))
+    adminToken = (await auth.login(testAdminLogin()))
         .accessToken;
     cinemaId = (
         await catalog.createCinema(`TEST-${runId}`, 'Integration fixture address', 'Test City')
@@ -129,14 +124,14 @@ after(async () => {
 });
 async function fixture() {
     const room = await catalog.createRoom(cinemaId, 'TEST-' + randomUUID(), [
-        { row: 'A', number: 1, name: 'A1', type: 'THUONG', surcharge: 0 },
-        { row: 'A', number: 2, name: 'A2', type: 'VIP', surcharge: 10000 },
+        { row: 'A', number: 1, name: 'A1', type: 'THUONG', surcharge: '0.00' },
+        { row: 'A', number: 2, name: 'A2', type: 'VIP', surcharge: '10000.00' },
     ]);
     const showtime = await catalog.createShowtime(
         movieId,
         room.id,
         new Date(Date.now() + 86400000),
-        75000,
+        '75000.00',
     );
     const seats = (await catalog.physicalSeats(cinemaId)).filter(
         (s) => s.id_phong_chieu === room.id,
@@ -205,8 +200,9 @@ test('01 Customer A can hold A1 with a server-generated seven-minute expiry and 
     const f = await fixture(),
         order = await hold(f);
     assert.equal(order.trang_thai, 'CHO_THANH_TOAN');
-    assert.equal(order.tong_tien, 75000);
-    const duration = new Date(order.het_han_luc).getTime() - new Date(order.tao_luc).getTime();
+    assert.equal(order.tong_tien, '75000.00');
+    assert(order.het_han_luc);
+    const duration = order.het_han_luc.getTime() - new Date(order.tao_luc).getTime();
     assert(duration >= 419000 && duration <= 421000);
     assert.equal((await catalog.seats(f.showtime.id))[0]!.trang_thai, 'DANG_GIU');
 });
@@ -395,7 +391,7 @@ test('14 Overlapping showtimes in one room are rejected', async () => {
             movieId,
             f.room.id,
             new Date(new Date(f.showtime.bat_dau_luc).getTime() + 60000),
-            75000,
+            '75000.00',
         ),
         (e) => sqlErrorNumber(e) === 51002,
     );
@@ -529,10 +525,12 @@ test('21 A verified mismatched success refunds the actual received amount', asyn
     const f = await fixture(),
         order = await hold(f),
         p = await initiate(order);
-    await callback(p, 'SUCCESS', 'SIM-' + randomUUID(), p.so_tien - 1);
+    const receivedAmount = '74999.00';
+    assert.equal(p.so_tien, '75000.00');
+    await callback(p, 'SUCCESS', 'SIM-' + randomUUID(), receivedAmount);
     const pending = (await bookings.payment(p.id))!;
     assert.equal(pending.trang_thai, 'CHO_HOAN_TIEN');
-    assert.equal(pending.so_tien_gateway, p.so_tien - 1);
+    assert.equal(pending.so_tien_gateway, receivedAmount);
     await new OutboxProcessor().processOne(`REFUND:${p.id}`);
     assert.equal((await bookings.payment(p.id))!.trang_thai, 'DA_HOAN_TIEN');
     assert.equal((await bookings.tickets(order.id)).length, 0);

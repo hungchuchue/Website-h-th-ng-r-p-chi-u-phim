@@ -1,4 +1,5 @@
-import { createCinemaBookingRepository } from '../repositories/cinema.booking.repository';
+import pool from '../config/database';
+import { createCinemaBookingRepository } from '../repositories/cinema.persistence';
 import { loadEnvironment, namedArguments, reportCliError } from './cinema.common';
 import { cinemaSettings } from '../config/cinema';
 import { paymentGateway, parseCallback, signCallback } from '../lib/cinema.simulator';
@@ -38,4 +39,4 @@ async function main(): Promise<void> {
 }
 main()
     .catch(reportCliError)
-    .finally(() => closeCinemaPool().catch(() => {}));
+    .finally(async () => { await closeCinemaPool().catch(() => {}); await pool.end(); });

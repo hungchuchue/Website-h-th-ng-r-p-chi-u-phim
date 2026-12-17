@@ -49,7 +49,7 @@ function createCatalogFixture(): CatalogRepository & {
                 dang_hoat_dong: true,
             };
         },
-        async createShowtime(movieId: number, roomId: number, start: Date, price: number) {
+        async createShowtime(movieId: number, roomId: number, start: Date, price: string) {
             this.showtimeWrites++;
             this.lastStart = start;
             return {
@@ -102,6 +102,12 @@ test('physical layouts are validated as a whole before any room is created', asy
             ],
         }),
     );
+    await assert.rejects(
+        service.createRoom({ cinemaId: 1, name: 'R'.repeat(61), seats: [{ row: 'A', number: 1 }] }),
+    );
+    await assert.rejects(
+        service.createRoom({ cinemaId: 1, name: 'Room', seats: [{ row: 'A', number: 1, name: 'S'.repeat(11) }] }),
+    );
     assert.equal(repo.roomWrites, 0);
     const result = await service.createRoom({
         cinemaId: 1,
@@ -113,7 +119,7 @@ test('physical layouts are validated as a whole before any room is created', asy
     });
     assert.equal(result.seats[0]!.name, 'A1');
     assert.equal(result.seats[0]!.type, 'THUONG');
-    assert.equal(repo.lastSeats[1]!.surcharge, 10000);
+    assert.equal(repo.lastSeats[1]!.surcharge, '10000.00');
 });
 test('showtime requests carry timezone-aware dates and reject client supplied end times', async () => {
     const repo = createCatalogFixture(),

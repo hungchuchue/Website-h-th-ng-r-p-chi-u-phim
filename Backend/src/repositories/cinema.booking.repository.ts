@@ -78,7 +78,7 @@ export function createCinemaBookingRepository(db: CinemaStore = cinemaStore): Bo
                         r
                             .input('id', sql.Int, id)
                             .input('admin', sql.Bit, identity.role === 'ADMIN')
-                            .input('customerId', sql.Int, identity.id),
+                            .input('customerId', sql.Int, identity.role === 'CUSTOMER' ? identity.id : null),
                 )
             )[0];
         },
@@ -94,16 +94,21 @@ export function createCinemaBookingRepository(db: CinemaStore = cinemaStore): Bo
             page: Page,
             status: string | undefined,
             admin: boolean = false,
+            reference?: string,
         ): Promise<RepositoryPage<BookingRow>> {
             const bind: Bind = (r) =>
                 r
-                    .input('customerId', sql.Int, identity.id)
+                    .input('customerId', sql.Int, identity.role === 'CUSTOMER' ? identity.id : null)
                     .input('admin', sql.Bit, admin && identity.role === 'ADMIN')
+                    .input('reference', sql.VarChar(128), reference ?? null)
                     .input('status', sql.VarChar(24), status ?? null)
                     .input('offset', sql.Int, page.offset)
                     .input('limit', sql.Int, page.limit);
             const where =
-                'WHERE(@admin=1 OR d.id_khach_hang=@customerId) AND(@status IS NULL OR d.trang_thai=@status)';
+                `WHERE(@admin=1 OR d.id_khach_hang=@customerId) AND(@status IS NULL OR d.trang_thai=@status)
+ AND (@reference IS NULL OR d.ma_don=@reference
+ OR EXISTS (SELECT 1 FROM dbo.THANH_TOAN t WHERE t.id_don_hang=d.id AND (t.ma_yeu_cau=@reference OR t.ma_giao_dich_cong=@reference))
+ OR EXISTS (SELECT 1 FROM dbo.VE v WHERE v.id_don_hang=d.id AND v.ma_ve=@reference))`;
             const [items, count] = await Promise.all([
                 db.query<BookingRow>(
                     `${bookingSelect} ${bookingJoin} ${where} ORDER BY d.tao_luc DESC,d.id DESC OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY`,
@@ -178,7 +183,7 @@ export function createCinemaBookingRepository(db: CinemaStore = cinemaStore): Bo
             reference: string,
             success: boolean,
             transaction: string,
-            amount: number,
+            amount: string,
             provider: string,
         ): Promise<PaymentResultRow[]> {
             return db.execute<{
@@ -206,7 +211,7 @@ export function createCinemaBookingRepository(db: CinemaStore = cinemaStore): Bo
         async expire(): Promise<void> {
             await db.executeCommand('dbo.sp_giai_phong_ghe_het_han');
         },
-        async confirmRefund(id: number, reference: string, amount: number): Promise<void> {
+        async confirmRefund(id: number, reference: string, amount: string): Promise<void> {
             await db.executeCommand('dbo.sp_xac_nhan_hoan_tien', (r) =>
                 r
                     .input('id_thanh_toan', sql.Int, id)
@@ -221,7 +226,7 @@ export function createCinemaBookingRepository(db: CinemaStore = cinemaStore): Bo
                 (r) => r.input('id', sql.Int, id),
             );
         },
-        async ticket(id: number, identity: CinemaIdentity): Promise<TicketRow | undefined> {
+        async ticket(id: string, identity: CinemaIdentity): Promise<TicketRow | undefined> {
             return (
                 await db.query<TicketRow>(
                     `SELECT v.*,m.ten_phim,sc.bat_dau_luc,p.ten_phong,c.ten_cum_rap,g.ten_ghe ${ticketJoin} WHERE v.id=@id AND(@admin=1 OR d.id_khach_hang=@customerId)`,
@@ -230,7 +235,7 @@ export function createCinemaBookingRepository(db: CinemaStore = cinemaStore): Bo
                         r
                             .input('id', sql.Int, id)
                             .input('admin', sql.Bit, identity.role === 'ADMIN')
-                            .input('customerId', sql.Int, identity.id),
+                            .input('customerId', sql.Int, identity.role === 'CUSTOMER' ? identity.id : null),
                 )
             )[0];
         },
@@ -248,7 +253,7 @@ export function createCinemaBookingRepository(db: CinemaStore = cinemaStore): Bo
                     decodeBookingStatusCount,
                 ),
                 db.query<{
-                    revenue: number;
+                    revenue: string;
                 }>(
                     "SELECT COALESCE(SUM(so_tien),0) revenue FROM dbo.THANH_TOAN WHERE trang_thai='THANH_CONG'",
                     decodeRevenue,

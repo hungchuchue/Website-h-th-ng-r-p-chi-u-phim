@@ -12,7 +12,7 @@ const callback: PaymentCallback = {
     bookingId: 101,
     paymentReference: 'reference-1',
     transactionId: 'SIM-1',
-    amount: 75000,
+    amount: '75000.00',
     currency: 'VND',
     status: 'SUCCESS',
     timestamp: Math.floor(now / 1000),
@@ -23,7 +23,7 @@ const payment: PaymentRow = {
     id_don_hang: 101,
     ma_yeu_cau: 'reference-1',
     provider: 'simulator',
-    so_tien: 75000,
+    so_tien: '75000.00',
     so_tien_gateway: null,
     don_vi_tien: 'VND',
     trang_thai: 'CHO',
@@ -99,11 +99,11 @@ test('refund simulation uses a stable receipt and the actual received amount', a
     const row = {
         ...payment,
         trang_thai: 'CHO_HOAN_TIEN' as const,
-        so_tien_gateway: 70000,
+        so_tien_gateway: '70000.00',
     };
     const first = await gateway.refund(row, 'REFUND:1'),
         second = await gateway.refund(row, 'REFUND:1');
     assert.deepEqual(first, second);
-    assert.equal(first.amount, 70000);
+    assert.equal(first.amount, '70000.00');
     assert.equal(first.verified, true);
 });

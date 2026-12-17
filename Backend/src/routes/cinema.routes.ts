@@ -1,11 +1,12 @@
-import { createCinemaOutboxRepository } from '../repositories/cinema.outbox.repository';
+import { createCinemaOutboxRepository } from '../repositories/cinema.persistence';
 import { createCinemaAuthService } from '../services/cinema.auth.service';
 import { createCinemaCatalogService } from '../services/cinema.catalog.service';
 import { createCinemaBookingService } from '../services/cinema.booking.service';
 import { createCinemaPaymentService } from '../services/cinema.payment.service';
 import { createCinemaAdminService } from '../services/cinema.admin.service';
 import { Router, type RequestHandler } from 'express';
-import { cinemaEnabled, cinemaSettings } from '../config/cinema';
+import { cinemaEnabled, cinemaSettings, cinemaPostgresAuthEnabled } from '../config/cinema';
+import { AppError } from '../utils/logger';
 import { cinemaContracts } from '../config/cinema.contracts';
 import { cinemaErrorHandler } from '../middleware/cinema.errors.middleware';
 import { cinemaCorrelation } from '../middleware/cinema.context.middleware';
@@ -33,17 +34,18 @@ export function createCinemaRouter(options: CinemaRouterOptions = {}): Router {
     const payments =
         options.ports?.payments ??
         createCinemaPaymentService(undefined, undefined, undefined, async (key) => {
-            await cinemaOutboxProcessor.processOne(key);
+            if (cinemaSettings().workers) await cinemaOutboxProcessor.processOne(key);
         });
     const dashboard =
         options.ports?.dashboard ?? (() => createCinemaBookingService().repo.dashboard());
     const admin = options.ports?.admin ?? createCinemaAdminService(outbox, dashboard);
     const ports: CinemaPorts = { auth, catalog, bookings, outbox, payments, dashboard, admin };
-    const enabled = options.enabled ?? cinemaEnabled,
+    // PostgreSQL identities must never be mistaken for unrelated SQL Server customer IDs.
+    const enabled = options.enabled ?? (() => cinemaEnabled()),
         environment = options.environment ?? cinemaSettings().environment;
+    const authEnabled = options.authEnabled ?? (() => enabled() || cinemaPostgresAuthEnabled());
     router.use(cinemaCorrelation);
     registerCinemaDocs(router, environment);
-    router.use((_req, _res, next) => (enabled() ? next() : next('router')));
     const authLimit = cinemaAuthLimit();
     const protectedRoute = cinemaProtectedRoute(auth);
     const handlers: CinemaHandlers = {};
@@ -85,6 +87,12 @@ export function createCinemaRouter(options: CinemaRouterOptions = {}): Router {
         const handler = handlers[contract.id];
         if (!handler) throw new Error(`Missing Cinema handler: ${contract.id}`);
         const middleware: CinemaMiddleware[] = [];
+        const authentication = ['register', 'login', 'me'].includes(contract.id);
+        middleware.push((_req, _res, next) => {
+            if (authentication ? authEnabled() : enabled()) return next();
+            if (cinemaPostgresAuthEnabled()) return next(new AppError(503, 'CINEMA_BUSINESS_UNAVAILABLE', 'Cinema booking/catalog storage is not configured. Account registration and login remain available.'));
+            next('route');
+        });
         if (['register', 'login'].includes(contract.id)) middleware.push(authLimit);
         if (
             contract.access === 'AUTHENTICATED' ||

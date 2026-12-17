@@ -26,21 +26,21 @@ export interface PaymentBody extends JsonObject {
 }
 export interface MovieBody extends JsonObject {
     title: string;
-    description: string;
-    genres: string;
-    director: string;
+    description: string | null;
+    genres: string | null;
+    director: string | null;
     duration: number;
-    releaseDate: string;
-    posterUrl: string;
+    releaseDate: string | null;
+    posterUrl: string | null;
     trailerUrl?: string | null;
-    status?: 'DANG_CHIEU' | 'NGUNG_CHIEU';
+    status?: 'DANG_CHIEU' | 'SAP_CHIEU' | 'NGUNG' | 'NGUNG_CHIEU';
 }
 export interface PhysicalSeatBody extends JsonObject {
     row: string;
     number: number;
     name?: string;
-    type?: 'THUONG' | 'VIP';
-    surcharge?: number;
+    type?: 'THUONG' | 'VIP' | 'DOI';
+    surcharge?: string | number;
 }
 export interface RoomBody extends JsonObject {
     cinemaId: number;
@@ -51,7 +51,7 @@ export interface ShowtimeBody extends JsonObject {
     movieId: number;
     roomId: number;
     startsAt: string;
-    basePrice: number;
+    basePrice: string | number;
 }
 export interface CinemaBody extends JsonObject {
     name: string;

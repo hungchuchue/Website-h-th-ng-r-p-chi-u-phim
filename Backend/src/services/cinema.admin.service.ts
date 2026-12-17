@@ -1,23 +1,25 @@
 import {
     cinemaOutboxRepository,
     type OutboxRepository,
-} from '../repositories/cinema.outbox.repository';
-import { cinemaBookingRepository } from '../repositories/cinema.booking.repository';
+} from '../repositories/cinema.persistence';
+import { cinemaBookingRepository } from '../repositories/cinema.persistence';
 import type { DashboardDto, OutboxDto, PaginatedResult } from '../types/cinema.service.types';
 import { sqlBigIntString } from '../utils/cinema.serialization';
+import { AppError } from '../utils/logger';
 import { pagination, choice } from '../utils/cinema.validation';
 import type { CinemaQuery } from '../types/cinema.input.types';
 export type DashboardResult = DashboardDto;
 
 export interface CinemaAdminService {
-    readonly outboxRepo: Pick<OutboxRepository, 'list'>;
+    readonly outboxRepo: Pick<OutboxRepository, 'list' | 'retryIssue'>;
     readonly dashboardPort: () => Promise<DashboardResult>;
+    retryIssue(eventId: string, adminUsername: string): Promise<{ scheduled: boolean }>;
     dashboard(): Promise<DashboardResult>;
     outbox(query: CinemaQuery): Promise<PaginatedResult<OutboxDto>>;
 }
 
 export function createCinemaAdminService(
-    outboxRepo: Pick<OutboxRepository, 'list'> = cinemaOutboxRepository,
+    outboxRepo: Pick<OutboxRepository, 'list' | 'retryIssue'> = cinemaOutboxRepository,
     dashboardPort: () => Promise<DashboardResult> = () => cinemaBookingRepository.dashboard(),
 ): CinemaAdminService {
     const service: CinemaAdminService = {
@@ -28,12 +30,17 @@ export function createCinemaAdminService(
             return dashboardPort();
         },
 
+        async retryIssue(eventId, adminUsername) {
+            if (!await outboxRepo.retryIssue?.(eventId, adminUsername))
+                throw new AppError(409, 'OUTBOX_NOT_RETRYABLE', 'Ticket issue event is not awaiting retry.');
+            return { scheduled: true };
+        },
         async outbox(query: CinemaQuery): Promise<PaginatedResult<OutboxDto>> {
             const p = pagination(query),
                 status =
                     query.status === undefined
                         ? undefined
-                        : choice(query.status, ['CHO', 'THAT_BAI', 'HOAN_TAT'], 'status');
+                        : choice(query.status, ['CHO', 'DANG_XU_LY', 'THAT_BAI', 'HOAN_TAT'], 'status');
             const result = await outboxRepo.list(p, status);
             return {
                 items: result.items.map((e) => ({

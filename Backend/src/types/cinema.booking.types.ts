@@ -1,8 +1,9 @@
 import type { PaymentStatus } from './cinema.payment.types';
-export type TicketStatus = 'HOP_LE';
-export type TransactionStatus = 'CHO' | 'THANH_CONG' | 'THAT_BAI';
+export type TicketStatus = 'HOP_LE' | 'DA_SU_DUNG' | 'DA_HUY';
+export type TransactionStatus = 'CHO' | 'BAT_DAU' | 'THANH_CONG' | 'THAT_BAI';
 export type TransactionAction = 'THUC_HIEN' | 'BU_TRU';
 export type BookingState =
+    | 'KHOI_TAO'
     | 'CHO_THANH_TOAN'
     | 'DA_THANH_TOAN'
     | 'HOAN_TAT'
@@ -16,9 +17,9 @@ export interface BookingRow {
     id_khach_hang: number;
     id_suat_chieu: number;
     ma_don: string;
-    tong_tien: number;
+    tong_tien: string;
     trang_thai: BookingState;
-    het_han_luc: Date;
+    het_han_luc: Date | null;
     tao_luc: Date;
     ly_do_that_bai: string | null;
     replayed?: boolean;
@@ -32,16 +33,16 @@ export interface BookingRow {
 export interface BookingSeat {
     id_ghe: number;
     ten_ghe: string;
-    gia_ve: number;
+    gia_ve: string;
 }
 export interface TicketRow {
-    id: number;
+    id: string;
     id_don_hang: number;
     id_suat_chieu: number;
     id_ghe: number;
     ma_ve: string;
     qr_token: string;
-    gia_ve: number;
+    gia_ve: string;
     trang_thai: TicketStatus;
     ten_phim: string;
     bat_dau_luc: Date;
@@ -64,12 +65,12 @@ export interface BookingDto {
     selectedSeats: {
         seatId: number;
         seatName: string;
-        price: number;
+        price: string;
     }[];
-    totalAmount: number;
+    totalAmount: string;
     currency: 'VND';
     status: BookingState;
-    expiresAt: Date;
+    expiresAt: Date | null;
     remainingSeconds: number;
     paymentStatus?: PaymentStatus | null;
     issuedTicketCount?: number;
@@ -81,13 +82,13 @@ export interface BookingDto {
     cinemaName?: string;
 }
 export interface TicketDto {
-    id: number;
+    id: string;
     bookingId: number;
     showtimeId: number;
     seatId: number;
     ticketCode: string;
     qrToken: string;
-    price: number;
+    price: string;
     currency: 'VND';
     status: TicketStatus;
     movieTitle: string;

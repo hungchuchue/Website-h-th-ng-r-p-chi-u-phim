@@ -94,7 +94,7 @@ test('an unknown refund result is retried without confirming money was returned'
             verified: false,
             status: 'UNKNOWN',
             reference: '',
-            amount: 75000,
+            amount: '75000.00',
         }),
     };
     const processor = new OutboxProcessor(
@@ -113,8 +113,8 @@ test('an unknown refund result is retried without confirming money was returned'
                 id_don_hang: 101,
                 ma_yeu_cau: 'ref-1',
                 provider: 'simulator',
-                so_tien: 75000,
-                so_tien_gateway: 75000,
+                so_tien: '75000.00',
+                so_tien_gateway: '75000.00',
                 don_vi_tien: 'VND',
                 trang_thai: 'CHO_HOAN_TIEN' as const,
                 ma_giao_dich_cong: 'SIM-1',

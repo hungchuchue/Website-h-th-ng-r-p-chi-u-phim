@@ -13,7 +13,7 @@ export const requireAuth = async (req: AuthRequest, res: Response, next: NextFun
         return res.status(401).json({ code: 401, message: 'Missing or invalid token.', data: 'UNAUTHORIZED' });
     }
 
-    const idToken = authHeader.split('Bearer ')[1];
+    const idToken = authHeader.slice(7);
 
     try {
         const payload = jwt.verify(idToken, config.jwt.secret) as jwt.JwtPayload;

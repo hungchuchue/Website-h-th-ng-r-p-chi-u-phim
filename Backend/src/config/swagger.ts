@@ -1,14 +1,8 @@
 import { resolve } from 'node:path';
 import swaggerAutogen from 'swagger-autogen';
-import { config } from './index';
+import './index';
+import { swaggerServers } from './swagger-servers';
 
-const publicUrl = new URL(config.baseUrl || `http://localhost:${config.port}`);
-const basePath = publicUrl.pathname.replace(/\/+$/, '');
-const apiPath = basePath.endsWith('/api/v1') ? basePath : basePath + '/api/v1';
-const servers = ['http:', 'https:'].map(protocol => ({
-  url: `${protocol}//${publicUrl.host}${apiPath}`,
-  description: protocol === 'http:' ? 'HTTP' : 'HTTPS via deployment TLS proxy',
-}));
 const userSchema = {
   type: 'object',
   required: ['id', 'email', 'displayName', 'role', 'isActive', 'createdAt', 'updatedAt'],
@@ -28,16 +22,16 @@ const doc = {
     description: 'Log in with the configured administrator email and password. Use data.accessToken as a Bearer JWT. Local Node serves HTTP; HTTPS requires a TLS proxy.',
     version: '1.0.0',
   },
-  servers,
-  tags: [{ name: 'Auth', description: 'Administrator login and authenticated account details.' }],
+  servers: swaggerServers(),
+  tags: [{ name: 'Authentication', description: 'Administrator login and authenticated account details.' }],
   components: {
-    securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
+    securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'CMS JWT issued by POST /auth/login for legacy CMS endpoints.' } },
     '@schemas': {
       AdminLoginRequest: {
-        type: 'object', required: ['email', 'password'], additionalProperties: false,
+        type: 'object', required: ['email', 'password'],
         properties: {
-          email: { type: 'string', minLength: 1, maxLength: 255, example: 'admin' },
-          password: { type: 'string', format: 'password', minLength: 1, maxLength: 1024, example: '<admin-password>', writeOnly: true },
+          email: { type: 'string', minLength: 1, description: 'Configured administrator username (ADMIN_EMAIL)', example: 'admin' },
+          password: { type: 'string', format: 'password', minLength: 1, example: '<admin-password>', writeOnly: true },
         },
       },
       AuthenticatedUser: userSchema,

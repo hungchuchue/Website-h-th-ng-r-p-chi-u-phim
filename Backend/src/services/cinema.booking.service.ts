@@ -1,7 +1,8 @@
+import { AppError } from '../utils/logger';
 import {
     cinemaBookingRepository,
     type BookingRepository,
-} from '../repositories/cinema.booking.repository';
+} from '../repositories/cinema.persistence';
 import type {
     BookingDetailsDto,
     BookingHistoryDto,
@@ -25,6 +26,7 @@ import type {
 import { found } from './cinema.catalog.service';
 import * as v from '../utils/cinema.validation';
 export const bookingStates = [
+    'KHOI_TAO',
     'CHO_THANH_TOAN',
     'DA_THANH_TOAN',
     'HOAN_TAT',
@@ -51,11 +53,13 @@ export function paymentDto(p: PaymentRow): PaymentDto {
     };
 }
 export function bookingDto(d: BookingRow, seats: BookingSeat[] = []): BookingDto {
+    // Failed reservation details are an audit of the request, never confirmed ownership.
+    const confirmedSeats = ['KHOI_TAO', 'THAT_BAI'].includes(d.trang_thai) ? [] : seats;
     return {
         bookingId: d.id,
         bookingCode: d.ma_don,
         showtimeId: d.id_suat_chieu,
-        selectedSeats: seats.map((s) => ({
+        selectedSeats: confirmedSeats.map((s) => ({
             seatId: s.id_ghe,
             seatName: s.ten_ghe,
             price: s.gia_ve,
@@ -65,7 +69,7 @@ export function bookingDto(d: BookingRow, seats: BookingSeat[] = []): BookingDto
         status: d.trang_thai,
         expiresAt: d.het_han_luc,
         remainingSeconds:
-            d.trang_thai === 'CHO_THANH_TOAN'
+            d.trang_thai === 'CHO_THANH_TOAN' && d.het_han_luc !== null
                 ? Math.max(0, Math.ceil((new Date(d.het_han_luc).getTime() - Date.now()) / 1000))
                 : 0,
         paymentStatus: d.last_payment_status,
@@ -109,7 +113,7 @@ export interface BookingService {
         admin?: boolean,
     ): Promise<PaginatedResult<BookingHistoryDto>>;
     tickets(id: number, identity: CinemaIdentity): Promise<TicketDto[]>;
-    ticket(id: number, identity: CinemaIdentity): Promise<TicketDto>;
+    ticket(id: string, identity: CinemaIdentity): Promise<TicketDto>;
     steps(id: number, identity: CinemaIdentity): Promise<TransactionStepDto[]>;
 }
 
@@ -134,6 +138,7 @@ export function createCinemaBookingService(
             key: CinemaInput,
             identity: CinemaIdentity,
         ): Promise<HoldResult> {
+            if (identity.role !== 'CUSTOMER') throw new AppError(403, 'FORBIDDEN', 'Customer access is required.');
             const d = v.object(body, ['showtimeId', 'seatIds']);
             const showtimeId = v.positiveId(d.showtimeId, 'showtimeId'),
                 seats = v.seatIds(d.seatIds),
@@ -155,6 +160,7 @@ export function createCinemaBookingService(
 
         async cancel(id: number, identity: CinemaIdentity): Promise<BookingDetailsDto> {
             await service.requireBooking(id, identity);
+            if (identity.role !== 'CUSTOMER') throw new AppError(403, 'FORBIDDEN', 'Customer access is required.');
             await repo.cancel(id, identity.id);
             return service.get(id, identity);
         },
@@ -169,7 +175,9 @@ export function createCinemaBookingService(
                     query.status === undefined
                         ? undefined
                         : v.choice(query.status, bookingStates, 'status');
-            const result = await repo.history(identity, page, status, admin);
+            const reference = admin && identity.role === 'ADMIN' && query.reference !== undefined
+                ? v.text(query.reference, 'reference', 128) : undefined;
+            const result = await repo.history(identity, page, status, admin, reference);
             const seats = await repo.historySeats(result.items.map((x) => x.id));
             return {
                 items: result.items.map((row) => ({
@@ -188,7 +196,7 @@ export function createCinemaBookingService(
             return (await repo.tickets(id)).map(ticketDto);
         },
 
-        async ticket(id: number, identity: CinemaIdentity): Promise<TicketDto> {
+        async ticket(id: string, identity: CinemaIdentity): Promise<TicketDto> {
             return ticketDto(found(await repo.ticket(id, identity)));
         },
 

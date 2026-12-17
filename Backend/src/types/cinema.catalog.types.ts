@@ -1,16 +1,16 @@
-export type MovieStatus = 'DANG_CHIEU' | 'NGUNG_CHIEU';
-export type ShowtimeStatus = 'MO_BAN' | 'DONG';
-export type SeatType = 'THUONG' | 'VIP';
+export type MovieStatus = 'DANG_CHIEU' | 'SAP_CHIEU' | 'NGUNG' | 'NGUNG_CHIEU';
+export type ShowtimeStatus = 'MO_BAN' | 'DONG_BAN' | 'HUY' | 'DONG';
+export type SeatType = 'THUONG' | 'VIP' | 'DOI';
 export type SeatStatus = 'TRONG' | 'DANG_GIU' | 'DA_BAN';
 export interface MovieRow {
     id: number;
     ten_phim: string;
-    mo_ta: string;
-    the_loai: string;
-    dao_dien: string;
+    mo_ta: string | null;
+    the_loai: string | null;
+    dao_dien: string | null;
     thoi_luong: number;
-    ngay_khoi_chieu: Date;
-    poster_url: string;
+    ngay_khoi_chieu: Date | null;
+    poster_url: string | null;
     trailer_url: string | null;
     trang_thai: MovieStatus;
 }
@@ -18,7 +18,7 @@ export interface CinemaRow {
     id: number;
     ten_cum_rap: string;
     dia_chi: string;
-    thanh_pho: string;
+    thanh_pho: string | null;
     dang_hoat_dong: boolean;
 }
 export interface RoomRow {
@@ -33,12 +33,14 @@ export interface ShowtimeRecord {
     id_phong_chieu: number;
     bat_dau_luc: Date;
     ket_thuc_luc: Date;
-    gia_co_ban: number;
+    gia_co_ban: string;
     trang_thai: string;
     ten_phim?: string;
     ten_phong?: string;
     ten_cum_rap?: string;
     id_cum_rap?: number;
+    availableSeats?: number;
+    totalSeats?: number;
 }
 export interface SeatRow {
     id_ghe: number;
@@ -46,7 +48,7 @@ export interface SeatRow {
     hang_ghe: string;
     so_ghe: number;
     loai_ghe: SeatType;
-    gia_ve: number;
+    gia_ve: string;
     trang_thai: SeatStatus;
     het_han_luc: Date | null;
 }
@@ -55,24 +57,37 @@ export interface ShowtimeRow extends Omit<ShowtimeRecord, 'trang_thai'> {
 }
 export interface MovieInput {
     title: string;
-    description: string;
-    genres: string;
-    director: string;
+    description: string | null;
+    genres: string | null;
+    director: string | null;
     duration: number;
-    releaseDate: string;
-    posterUrl: string;
+    releaseDate: string | null;
+    posterUrl: string | null;
     trailerUrl: string | null;
     status: MovieStatus;
 }
+export interface CinemaPatch { name?: string; address?: string; city?: string; active?: boolean; }
+export interface RoomPatch { name?: string; active?: boolean; seats?: PhysicalSeat[]; }
+export interface ShowtimePatch { startsAt?: Date; basePrice?: string; status?: 'MO_BAN' | 'DONG_BAN'; }
+
 export interface PhysicalSeat {
     row: string;
     number: number;
     name: string;
     type: SeatType;
-    surcharge: number;
+    surcharge: string;
 }
-export interface MovieDto extends MovieInput {
+export interface MovieDto {
     id: number;
+    title: string;
+    description: string | null;
+    genres: string | null;
+    director: string | null;
+    duration: number;
+    releaseDate: string | null;
+    posterUrl: string | null;
+    trailerUrl: string | null;
+    status: MovieStatus;
 }
 export interface ShowtimeDto {
     id: number;
@@ -81,10 +96,12 @@ export interface ShowtimeDto {
     cinemaId?: number;
     startsAt: Date;
     endsAt: Date;
-    basePrice: number;
+    basePrice: string;
     currency: 'VND';
     status: ShowtimeStatus;
     movieTitle?: string;
     roomName?: string;
     cinemaName?: string;
+    availableSeats?: number;
+    totalSeats?: number;
 }
