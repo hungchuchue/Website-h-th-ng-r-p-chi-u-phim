@@ -1,0 +1,131 @@
+{
+  "branchId": "br-blue-bar-b4hrsy8g",
+  "cinemaId": 1,
+  "rooms": [
+    {
+      "id": 13,
+      "name": "Phòng 01 · 2D",
+      "seats": 80
+    },
+    {
+      "id": 14,
+      "name": "Phòng 02 · 2D",
+      "seats": 80
+    }
+  ],
+  "showtimes": [
+    {
+      "id": 27,
+      "movieId": 10,
+      "roomId": 13,
+      "startsAt": "2026-11-04T04:00:00.000Z",
+      "basePrice": "75000.00"
+    },
+    {
+      "id": 28,
+      "movieId": 9,
+      "roomId": 14,
+      "startsAt": "2026-11-04T04:00:00.000Z",
+      "basePrice": "75000.00"
+    },
+    {
+      "id": 29,
+      "movieId": 8,
+      "roomId": 13,
+      "startsAt": "2026-11-04T07:00:00.000Z",
+      "basePrice": "75000.00"
+    },
+    {
+      "id": 30,
+      "movieId": 7,
+      "roomId": 14,
+      "startsAt": "2026-11-04T07:00:00.000Z",
+      "basePrice": "75000.00"
+    },
+    {
+      "id": 31,
+      "movieId": 6,
+      "roomId": 13,
+      "startsAt": "2026-11-04T10:00:00.000Z",
+      "basePrice": "75000.00"
+    },
+    {
+      "id": 32,
+      "movieId": 5,
+      "roomId": 14,
+      "startsAt": "2026-11-04T10:00:00.000Z",
+      "basePrice": "75000.00"
+    },
+    {
+      "id": 33,
+      "movieId": 4,
+      "roomId": 13,
+      "startsAt": "2026-11-04T13:00:00.000Z",
+      "basePrice": "75000.00"
+    },
+    {
+      "id": 34,
+      "movieId": 3,
+      "roomId": 14,
+      "startsAt": "2026-11-04T13:00:00.000Z",
+      "basePrice": "75000.00"
+    },
+    {
+      "id": 35,
+      "movieId": 10,
+      "roomId": 13,
+      "startsAt": "2026-11-05T04:00:00.000Z",
+      "basePrice": "75000.00"
+    },
+    {
+      "id": 36,
+      "movieId": 9,
+      "roomId": 14,
+      "startsAt": "2026-11-05T04:00:00.000Z",
+      "basePrice": "75000.00"
+    },
+    {
+      "id": 37,
+      "movieId": 8,
+      "roomId": 13,
+      "startsAt": "2026-11-05T07:00:00.000Z",
+      "basePrice": "75000.00"
+    },
+    {
+      "id": 38,
+      "movieId": 7,
+      "roomId": 14,
+      "startsAt": "2026-11-05T07:00:00.000Z",
+      "basePrice": "75000.00"
+    },
+    {
+      "id": 39,
+      "movieId": 6,
+      "roomId": 13,
+      "startsAt": "2026-11-05T10:00:00.000Z",
+      "basePrice": "75000.00"
+    },
+    {
+      "id": 40,
+      "movieId": 5,
+      "roomId": 14,
+      "startsAt": "2026-11-05T10:00:00.000Z",
+      "basePrice": "75000.00"
+    },
+    {
+      "id": 41,
+      "movieId": 4,
+      "roomId": 13,
+      "startsAt": "2026-11-05T13:00:00.000Z",
+      "basePrice": "75000.00"
+    },
+    {
+      "id": 42,
+      "movieId": 3,
+      "roomId": 14,
+      "startsAt": "2026-11-05T13:00:00.000Z",
+      "basePrice": "75000.00"
+    }
+  ],
+  "note": "Lịch chiếu và sơ đồ phòng dùng riêng cho trải nghiệm dev theo yêu cầu, không phải lịch thương mại."
+}

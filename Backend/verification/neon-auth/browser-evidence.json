@@ -1,0 +1,11 @@
+{
+  "accountId": 3,
+  "maskedEmail": "troond-ui-***@example.test",
+  "role": "CUSTOMER",
+  "active": true,
+  "createdAt": "2026-11-01T09:32:49.778Z",
+  "passwordIsHashed": true,
+  "browserRegistration": true,
+  "browserLogin": true,
+  "browserLogout": true
+}

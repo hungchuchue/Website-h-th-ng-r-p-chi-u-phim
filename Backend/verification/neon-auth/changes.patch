@@ -1,0 +1,945 @@
+--- before/Backend/package.json
++++ after/Backend/package.json
+@@ -12,6 +12,7 @@
+     "test": "node --import tsx --test tests/*.test.ts",
+     "cinema:db:migrate": "node --import tsx src/scripts/cinema.migrate.ts up",
+     "cinema:db:status": "node --import tsx src/scripts/cinema.migrate.ts status",
++    "cinema:accounts:setup": "node --import tsx src/scripts/cinema.postgres-auth-setup.ts",
+     "cinema:create-admin": "node --import tsx src/scripts/cinema.create-admin.ts",
+     "cinema:simulate-payment": "node --import tsx src/scripts/cinema.simulate-payment.ts",
+     "cinema:openapi": "node --import tsx src/scripts/cinema.export-openapi.ts",
+@@ -26,6 +27,7 @@
+     "cors": "2.8.6",
+     "dotenv": "18.0.9",
+     "express": "5.3.0",
++    "express-rate-limit": "8.7.0",
+     "helmet": "8.3.0",
+     "jsonwebtoken": "9.0.3",
+     "mssql": "12.7.13",
+--- before/Backend/package-lock.json
++++ after/Backend/package-lock.json
+@@ -12,6 +12,7 @@
+         "cors": "2.8.6",
+         "dotenv": "18.0.9",
+         "express": "5.3.0",
++        "express-rate-limit": "8.7.0",
+         "helmet": "8.3.0",
+         "jsonwebtoken": "9.0.3",
+         "mssql": "12.7.13",
+@@ -1554,6 +1555,25 @@
+         "url": "https://opencollective.com/express"
+       }
+     },
++    "node_modules/express-rate-limit": {
++      "version": "8.7.0",
++      "resolved": "https://registry.npmjs.org/express-rate-limit/-/express-rate-limit-8.7.0.tgz",
++      "integrity": "sha512-hOwV7WOxXfjRpAM1DSJWZDXx3GhplwD8IfwuwvogD8i1Qnkgosw/H45s4ZnFAUHDAhPjlY9hLBvJhKmGMyY26g==",
++      "license": "MIT",
++      "dependencies": {
++        "debug": "^4.4.3",
++        "ip-address": "^10.2.0"
++      },
++      "engines": {
++        "node": ">= 16"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/express-rate-limit"
++      },
++      "peerDependencies": {
++        "express": ">= 4.11"
++      }
++    },
+     "node_modules/finalhandler": {
+       "version": "2.1.1",
+       "resolved": "https://registry.npmjs.org/finalhandler/-/finalhandler-2.1.1.tgz",
+@@ -1831,6 +1851,15 @@
+       "integrity": "sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==",
+       "license": "ISC"
+     },
++    "node_modules/ip-address": {
++      "version": "10.7.5",
++      "resolved": "https://registry.npmjs.org/ip-address/-/ip-address-10.7.5.tgz",
++      "integrity": "sha512-t2v0rkILYv9WXmSL7TpAaU3HXgaFYOPUcH3QHgwQ++gpJuH3bqyMy4Fvt/DJCTKwzH3Cf+bAp5W/mFL39KPLzA==",
++      "license": "MIT",
++      "engines": {
++        "node": ">= 12"
++      }
++    },
+     "node_modules/ipaddr.js": {
+       "version": "1.9.1",
+       "resolved": "https://registry.npmjs.org/ipaddr.js/-/ipaddr.js-1.9.1.tgz",
+--- before/Backend/.env.cinema.example
++++ after/Backend/.env.cinema.example
+@@ -1,6 +1,11 @@
+ # New Cinema settings; the existing .env is never overwritten by tooling.
+ # Put these settings into your shell or add them manually to Backend/.env.
+ CINEMA_ENABLED=false
++# Optional Neon account storage, reusing Backend DATABASE_URL.
++# Keep sqlserver to retain the original Cinema identity domain.
++# postgres enables account APIs only; booking/catalog APIs stay unavailable
++# until an approved SQL Server identity mapping is implemented.
++CINEMA_AUTH_STORAGE=sqlserver
+ CINEMA_SQLSERVER_HOST=localhost
+ CINEMA_SQLSERVER_PORT=1433
+ CINEMA_SQLSERVER_DATABASE=TroondCinemaDevelopment
+--- before/Backend/src/app.ts
++++ after/Backend/src/app.ts
+@@ -46,7 +46,7 @@
+ 
+ // Global request logging middleware
+ app.use((req, res, next) => {
+-  logger.debug(`[API Request] ${req.method} ${req.url}`, req.body);
++  logger.debug(`[API Request] ${req.method} ${req.url}`);
+   next();
+ });
+ 
+--- before/Backend/src/config/postgres.ts
++++ after/Backend/src/config/postgres.ts
+@@ -0,0 +1,18 @@
++import type { PoolConfig } from 'pg';
++
++export function postgresPoolConfig(databaseUrl: string, environment: string, requireSsl = true): PoolConfig {
++    const url = new URL(databaseUrl);
++    if (!['postgres:', 'postgresql:'].includes(url.protocol)) throw new Error('DATABASE_URL must be a PostgreSQL connection string');
++    const neon = url.hostname.endsWith('.neon.tech') || url.hostname.endsWith('.neon.com');
++    const sslMode = url.searchParams.get('sslmode');
++    const tls = neon || (environment === 'production' && requireSsl) || (!!sslMode && sslMode !== 'disable');
++    if (tls) url.searchParams.set('sslmode', 'verify-full');
++    return {
++        connectionString: url.toString(),
++        ssl: tls ? { rejectUnauthorized: true } : false,
++        enableChannelBinding: tls,
++        max: 20,
++        idleTimeoutMillis: 30000,
++        connectionTimeoutMillis: 15000,
++    };
++}
+--- before/Backend/src/config/database.ts
++++ after/Backend/src/config/database.ts
+@@ -1,19 +1,13 @@
+ import { Pool } from 'pg';
+ import { config } from './index';
++import { postgresPoolConfig } from './postgres';
+ 
+ // Create a connection pool using the provided database URL
+-const pool = new Pool({
+-    connectionString: config.dbUrl,
+-    // Require SSL in production to prevent man-in-the-middle attacks
+-    ssl: config.env === 'production' && process.env.DB_REQUIRE_SSL !== 'false' ? { rejectUnauthorized: true } : false,
+-    max: 20, // Max clients in pool
+-    idleTimeoutMillis: 30000,
+-    connectionTimeoutMillis: 2000,
++const pool = new Pool(postgresPoolConfig(config.dbUrl, config.env, process.env.DB_REQUIRE_SSL !== 'false'));
++
++pool.on('error', (err) => {
++    const code = 'code' in err && typeof err.code === 'string' ? err.code : 'UNKNOWN';
++    console.error('[Database] Idle connection failed', { code });
+ });
+ 
+-pool.on('error', (err, client) => {
+-    // Log unexpected errors on idle clients
+-    console.error('Unexpected error on idle database client', err);
+-});
+-
+-export default pool;+export default pool;
+--- before/Backend/src/config/cinema.ts
++++ after/Backend/src/config/cinema.ts
+@@ -2,6 +2,11 @@
+ import type { config as SqlConfig } from 'mssql';
+ export function cinemaEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+     return env.CINEMA_ENABLED === 'true';
++}
++export function cinemaPostgresAuthEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
++    const storage = env.CINEMA_AUTH_STORAGE;
++    if (storage && storage !== 'postgres' && storage !== 'sqlserver') throw new Error('CINEMA_AUTH_STORAGE must be postgres or sqlserver');
++    return storage === 'postgres';
+ }
+ function integer(
+     value: string | undefined,
+--- before/Backend/src/config/cinema.openapi.ts
++++ after/Backend/src/config/cinema.openapi.ts
+@@ -701,7 +701,7 @@
+             description:
+                 'Additive Cinema API. SQL Server owns reservations and money/ticket state transitions. Holds default to seven minutes. Prices use VND. Payment simulator is restricted to development/test; production requires a real provider integration.',
+         },
+-        servers: [{ url: base.endsWith('/api/v1') ? base : base + '/api/v1' }],
++        servers: [{ url: ['development', 'test'].includes(environment) ? '/api/v1' : base.endsWith('/api/v1') ? base : base + '/api/v1' }],
+         tags: [
+             'Authentication',
+             'Movies',
+--- before/Backend/src/jobs/cinema.runtime.ts
++++ after/Backend/src/jobs/cinema.runtime.ts
+@@ -1,5 +1,5 @@
+ import { createCinemaBookingRepository } from '../repositories/cinema.booking.repository';
+-import { cinemaEnabled, cinemaSettings, requireCinemaJwt } from '../config/cinema';
++import { cinemaEnabled, cinemaSettings, requireCinemaJwt, cinemaPostgresAuthEnabled } from '../config/cinema';
+ import { getCinemaPool, closeCinemaPool } from '../config/cinema.database';
+ 
+ import { cinemaOutboxProcessor } from './cinema.outbox.worker';
+@@ -28,7 +28,7 @@
+     tick();
+ }
+ export async function startCinemaRuntime(): Promise<void> {
+-    if (!cinemaEnabled() || started) return;
++    if (!cinemaEnabled() || cinemaPostgresAuthEnabled() || started) return;
+     try {
+         requireCinemaJwt();
+         const pool = await getCinemaPool();
+--- before/Backend/src/routes/cinema.routes.ts
++++ after/Backend/src/routes/cinema.routes.ts
+@@ -5,7 +5,8 @@
+ import { createCinemaPaymentService } from '../services/cinema.payment.service';
+ import { createCinemaAdminService } from '../services/cinema.admin.service';
+ import { Router, type RequestHandler } from 'express';
+-import { cinemaEnabled, cinemaSettings } from '../config/cinema';
++import { cinemaEnabled, cinemaSettings, cinemaPostgresAuthEnabled } from '../config/cinema';
++import { AppError } from '../utils/logger';
+ import { cinemaContracts } from '../config/cinema.contracts';
+ import { cinemaErrorHandler } from '../middleware/cinema.errors.middleware';
+ import { cinemaCorrelation } from '../middleware/cinema.context.middleware';
+@@ -39,11 +40,12 @@
+         options.ports?.dashboard ?? (() => createCinemaBookingService().repo.dashboard());
+     const admin = options.ports?.admin ?? createCinemaAdminService(outbox, dashboard);
+     const ports: CinemaPorts = { auth, catalog, bookings, outbox, payments, dashboard, admin };
+-    const enabled = options.enabled ?? cinemaEnabled,
++    // PostgreSQL identities must never be mistaken for unrelated SQL Server customer IDs.
++    const enabled = options.enabled ?? (() => cinemaEnabled() && !cinemaPostgresAuthEnabled()),
+         environment = options.environment ?? cinemaSettings().environment;
++    const authEnabled = options.authEnabled ?? (() => enabled() || cinemaPostgresAuthEnabled());
+     router.use(cinemaCorrelation);
+     registerCinemaDocs(router, environment);
+-    router.use((_req, _res, next) => (enabled() ? next() : next('router')));
+     const authLimit = cinemaAuthLimit();
+     const protectedRoute = cinemaProtectedRoute(auth);
+     const handlers: CinemaHandlers = {};
+@@ -85,6 +87,12 @@
+         const handler = handlers[contract.id];
+         if (!handler) throw new Error(`Missing Cinema handler: ${contract.id}`);
+         const middleware: CinemaMiddleware[] = [];
++        const authentication = ['register', 'login', 'me'].includes(contract.id);
++        middleware.push((_req, _res, next) => {
++            if (authentication ? authEnabled() : enabled()) return next();
++            if (cinemaPostgresAuthEnabled()) return next(new AppError(503, 'CINEMA_BUSINESS_UNAVAILABLE', 'Cinema booking/catalog storage is not configured. Account registration and login remain available.'));
++            next('route');
++        });
+         if (['register', 'login'].includes(contract.id)) middleware.push(authLimit);
+         if (
+             contract.access === 'AUTHENTICATED' ||
+--- before/Backend/src/types/cinema.routes.types.ts
++++ after/Backend/src/types/cinema.routes.types.ts
+@@ -32,6 +32,7 @@
+ }
+ export interface CinemaRouterOptions {
+     enabled?: () => boolean;
++    authEnabled?: () => boolean;
+     environment?: string;
+     ports?: Partial<CinemaPorts>;
+ }
+--- before/Backend/src/services/cinema.auth.service.ts
++++ after/Backend/src/services/cinema.auth.service.ts
+@@ -9,7 +9,8 @@
+ import jwt from 'jsonwebtoken';
+ import { randomUUID } from 'node:crypto';
+ import { AppError } from '../utils/logger';
+-import { requireCinemaJwt } from '../config/cinema';
++import { requireCinemaJwt, cinemaPostgresAuthEnabled } from '../config/cinema';
++import { cinemaPostgresAuthRepository } from '../repositories/cinema.postgres-auth.repository';
+ import type { AccountRow, CinemaIdentity, CinemaRole } from '../types/cinema.types';
+ import * as v from '../utils/cinema.validation';
+ let dummy: Promise<string> | undefined;
+@@ -51,7 +52,7 @@
+ }
+ 
+ export function createCinemaAuthService(
+-    accounts: Pick<AccountsRepository, 'find' | 'byId' | 'create'> = cinemaAuthRepository,
++    accounts: Pick<AccountsRepository, 'find' | 'byId' | 'create'> = cinemaPostgresAuthEnabled() ? cinemaPostgresAuthRepository : cinemaAuthRepository,
+ ): CinemaAuthService {
+     const service: CinemaAuthService = {
+         accounts,
+--- before/Backend/src/repositories/cinema.postgres-auth.repository.ts
++++ after/Backend/src/repositories/cinema.postgres-auth.repository.ts
+@@ -0,0 +1,101 @@
++import pool from '../config/database';
++import type { AccountRow, CinemaRole } from '../types/cinema.auth.types';
++import type { AccountsRepository } from '../types/cinema.repository.types';
++import { AppError } from '../utils/logger';
++
++export interface PostgresAuthRow {
++    id: number;
++    email: string;
++    password_hash: string;
++    name: string;
++    is_active: boolean;
++}
++export type PostgresAuthQuery = (
++    text: string,
++    values: readonly (string | number | boolean)[],
++) => Promise<{ rows: PostgresAuthRow[] }>;
++
++const columns = 'id, email, password_hash, name, is_active';
++const argon2id = /^\$argon2id\$v=19\$m=\d+,(?:t=\d+,p=\d+|p=\d+,t=\d+)\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$/;
++const databaseQuery: PostgresAuthQuery = async (text, values) =>
++    pool.query<PostgresAuthRow>(text, [...values]);
++
++function unavailable(): AppError {
++    return new AppError(503, 'CINEMA_ACCOUNT_STORAGE_UNAVAILABLE', 'Cinema account storage is temporarily unavailable.');
++}
++function normalizedEmail(value: string): string {
++    const email = value.trim().toLowerCase();
++    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
++        throw new AppError(400, 'INVALID_REQUEST', 'A valid email is required.');
++    return email;
++}
++function validRole(role: CinemaRole): CinemaRole {
++    if (role !== 'CUSTOMER' && role !== 'ADMIN')
++        throw new AppError(400, 'INVALID_REQUEST', 'Invalid Cinema account role.');
++    return role;
++}
++function account(row: PostgresAuthRow): AccountRow {
++    if (
++        !Number.isInteger(row.id) || row.id < 1 || row.id > 2147483647 ||
++        typeof row.email !== 'string' || typeof row.name !== 'string' ||
++        typeof row.password_hash !== 'string' || !argon2id.test(row.password_hash) ||
++        typeof row.is_active !== 'boolean'
++    ) throw unavailable();
++    return {
++        id: row.id,
++        email: row.email,
++        mat_khau: row.password_hash,
++        ho_ten: row.name,
++        dang_hoat_dong: row.is_active,
++    };
++}
++export function createCinemaPostgresAuthRepository(
++    query: PostgresAuthQuery = databaseQuery,
++): Pick<AccountsRepository, 'find' | 'byId' | 'create'> {
++    return {
++        async find(email, role) {
++            const parameters = [normalizedEmail(email), validRole(role)];
++            try {
++                const result = await query(`SELECT ${columns} FROM public.users WHERE lower(email) = $1 AND role = $2 LIMIT 1`, parameters);
++                return result.rows[0] ? account(result.rows[0]) : undefined;
++            } catch (error) {
++                if (error instanceof AppError) throw error;
++                throw unavailable();
++            }
++        },
++        async byId(id, role) {
++            if (!Number.isInteger(id) || id < 1 || id > 2147483647)
++                throw new AppError(400, 'INVALID_REQUEST', 'Invalid Cinema account ID.');
++            validRole(role);
++            try {
++                const result = await query(`SELECT ${columns} FROM public.users WHERE id = $1 AND role = $2 LIMIT 1`, [id, role]);
++                return result.rows[0] ? account(result.rows[0]) : undefined;
++            } catch (error) {
++                if (error instanceof AppError) throw error;
++                throw unavailable();
++            }
++        },
++        async create(email, hash, name, role = 'CUSTOMER') {
++            const canonicalEmail = normalizedEmail(email);
++            const displayName = name.trim();
++            if (!argon2id.test(hash) || !displayName || displayName.length > 120)
++                throw new AppError(400, 'INVALID_REQUEST', 'Cinema accounts require a valid password hash and display name.');
++            validRole(role);
++            try {
++                const result = await query(
++                    `INSERT INTO public.users (email, password_hash, name, role) VALUES ($1, $2, $3, $4) RETURNING ${columns}`,
++                    [canonicalEmail, hash, displayName, role],
++                );
++                if (!result.rows[0]) throw unavailable();
++                return account(result.rows[0]);
++            } catch (error) {
++                if (error instanceof AppError) throw error;
++                if (error !== null && typeof error === 'object' && 'code' in error && error.code === '23505')
++                    throw new AppError(409, 'EMAIL_ALREADY_REGISTERED', 'An account with this email already exists.');
++                throw unavailable();
++            }
++        },
++    };
++}
++
++export const cinemaPostgresAuthRepository = createCinemaPostgresAuthRepository();
+--- before/Backend/src/scripts/cinema.postgres-auth-setup.ts
++++ after/Backend/src/scripts/cinema.postgres-auth-setup.ts
+@@ -0,0 +1,67 @@
++import { readFile } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import type { PoolClient } from 'pg';
++import pool from '../config/database';
++import { backendRoot } from '../config/backend-path';
++
++const marker = 'TROOND Cinema PostgreSQL accounts';
++class IncompatibleSchema extends Error {}
++interface ExistingTable { relation: string | null; }
++interface ExistingComment { description: string | null; }
++interface ExistingColumn { column_name: string; data_type: string; is_nullable: string; is_identity: string; }
++interface ExistingConstraint { conname: string; definition: string; }
++interface ExistingIndex { indisunique: boolean; indisvalid: boolean; definition: string; }
++async function verifyExistingTable(client: PoolClient): Promise<void> {
++    const comment = await client.query<ExistingComment>("SELECT obj_description('public.users'::regclass, 'pg_class') AS description");
++    if (comment.rows[0]?.description !== marker)
++        throw new IncompatibleSchema('public.users already exists and is not the Cinema-owned account table; no existing table was modified.');
++    const result = await client.query<ExistingColumn>(
++        "SELECT column_name, data_type, is_nullable, is_identity FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'users'",
++    );
++    const expected = [
++        ['id', 'integer'], ['name', 'text'], ['email', 'text'], ['password_hash', 'text'], ['role', 'text'],
++        ['is_active', 'boolean'], ['created_at', 'timestamp with time zone'], ['updated_at', 'timestamp with time zone'],
++    ];
++    if (result.rows.length !== expected.length || expected.some(([name, type]) => !result.rows.some((column) => column.column_name === name && column.data_type === type && column.is_nullable === 'NO' && (name !== 'id' || column.is_identity === 'YES'))))
++        throw new IncompatibleSchema('The existing Cinema account table has an incompatible column layout; no existing table was modified.');
++    const constraints = await client.query<ExistingConstraint>(
++        "SELECT conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid = 'public.users'::regclass",
++    );
++    if (!constraints.rows.some((row) => row.definition === 'PRIMARY KEY (id)') ||
++        !constraints.rows.some((row) => row.conname === 'cinema_users_password_hash_check' && row.definition.includes('$argon2id$')) ||
++        !constraints.rows.some((row) => row.conname === 'cinema_users_role_check' && row.definition.includes('CUSTOMER') && row.definition.includes('ADMIN')))
++        throw new IncompatibleSchema('The existing Cinema account table has incompatible password or role constraints; no existing table was modified.');
++    const indexes = await client.query<ExistingIndex>(
++        "SELECT indisunique, indisvalid, pg_get_indexdef(indexrelid) AS definition FROM pg_index WHERE indexrelid = to_regclass('public.cinema_users_email_role_key')",
++    );
++    if (!indexes.rows.some((row) => row.indisunique && row.indisvalid && row.definition.endsWith(' (lower(email), role)')))
++        throw new IncompatibleSchema('The existing Cinema account table has an incompatible email/role uniqueness index; no existing table was modified.');
++}
++async function main(): Promise<void> {
++    let client: PoolClient | undefined;
++    try {
++        client = await pool.connect();
++        await client.query('BEGIN');
++        await client.query("SET LOCAL lock_timeout = '5s'");
++        await client.query("SET LOCAL statement_timeout = '15s'");
++        await client.query("SELECT pg_advisory_xact_lock(hashtext('troond.cinema.users'), 1)");
++        const existing = await client.query<ExistingTable>("SELECT to_regclass('public.users')::text AS relation");
++        if (existing.rows[0]?.relation) {
++            await client.query('LOCK TABLE public.users IN ACCESS EXCLUSIVE MODE');
++            await verifyExistingTable(client);
++        }
++        const migration = await readFile(resolve(backendRoot(), 'migrations/postgres/001_cinema_users.sql'), 'utf8');
++        await client.query(migration);
++        await verifyExistingTable(client);
++        await client.query('COMMIT');
++        console.log('[Cinema] PostgreSQL account table is ready. No accounts were seeded.');
++    } catch (error) {
++        if (client) await client.query('ROLLBACK').catch(() => {});
++        console.error('[Cinema]', error instanceof IncompatibleSchema ? error.message : 'PostgreSQL account setup failed. Check the connection and schema permissions; connection details omitted.');
++        process.exitCode = 1;
++    } finally {
++        client?.release();
++        await pool.end().catch(() => { process.exitCode = 1; });
++    }
++}
++void main();
+--- before/Backend/migrations/postgres/001_cinema_users.sql
++++ after/Backend/migrations/postgres/001_cinema_users.sql
+@@ -0,0 +1,19 @@
++-- Cinema authentication in the configured PostgreSQL/Neon database.
++-- Run with cinema.postgres-auth-setup.ts, which validates existing table ownership/shape.
++CREATE TABLE IF NOT EXISTS public.users (
++    id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
++    name TEXT NOT NULL CONSTRAINT cinema_users_name_check
++        CHECK (char_length(btrim(name)) BETWEEN 1 AND 120),
++    email TEXT NOT NULL CONSTRAINT cinema_users_email_check
++        CHECK (char_length(email) BETWEEN 3 AND 254 AND email = lower(btrim(email))),
++    password_hash TEXT NOT NULL CONSTRAINT cinema_users_password_hash_check
++        CHECK (password_hash LIKE '$argon2id$%'),
++    role TEXT NOT NULL DEFAULT 'CUSTOMER' CONSTRAINT cinema_users_role_check
++        CHECK (role IN ('CUSTOMER', 'ADMIN')),
++    is_active BOOLEAN NOT NULL DEFAULT TRUE,
++    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
++    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
++);
++CREATE UNIQUE INDEX IF NOT EXISTS cinema_users_email_role_key
++    ON public.users (lower(email), role);
++COMMENT ON TABLE public.users IS 'TROOND Cinema PostgreSQL accounts';
+--- before/Backend/tests/cinema/unit/base-compatibility.test.ts
++++ after/Backend/tests/cinema/unit/base-compatibility.test.ts
+@@ -5,6 +5,7 @@
+ Object.assign(process.env, {
+     NODE_ENV: 'test',
+     CINEMA_ENABLED: 'false',
++    CINEMA_AUTH_STORAGE: 'sqlserver',
+     DATABASE_URL: 'postgresql://test:test@localhost:5432/unused_test',
+     ADMIN_EMAIL: 'legacy@example.test',
+     ADMIN_PASSWORD: 'not-used-by-these-read-only-tests',
+--- before/Backend/tests/cinema/unit/postgres-auth-http.test.ts
++++ after/Backend/tests/cinema/unit/postgres-auth-http.test.ts
+@@ -0,0 +1,68 @@
++import assert from 'node:assert/strict';
++import { after, before, test } from 'node:test';
++import { once } from 'node:events';
++import type { Server } from 'node:http';
++import express from 'express';
++import { createCinemaRouter } from '../../../src/routes/cinema.routes';
++import { createCinemaAuthService } from '../../../src/services/cinema.auth.service';
++import { AppError } from '../../../src/utils/logger';
++import type { AccountRow, CinemaRole } from '../../../src/types/cinema.auth.types';
++import { createCinemaPostgresAuthRepository } from '../../../src/repositories/cinema.postgres-auth.repository';
++
++process.env.NODE_ENV = 'test';
++process.env.CINEMA_AUTH_STORAGE = 'postgres';
++process.env.CINEMA_JWT_SECRET = 'postgres-auth-test-key-at-least-thirty-two-bytes';
++process.env.ADMIN_JWT_SECRET = 'separate-legacy-test-key-at-least-thirty-two-bytes';
++const rows = new Map<string, AccountRow>();
++const accounts = {
++    async find(email: string, role: CinemaRole) { return role === 'CUSTOMER' ? rows.get(email) : undefined; },
++    async byId(id: number, role: CinemaRole) { return role === 'CUSTOMER' ? [...rows.values()].find((row) => row.id === id) : undefined; },
++    async create(email: string, hash: string, name: string): Promise<AccountRow> {
++        if (rows.has(email)) throw new AppError(409, 'EMAIL_EXISTS', 'Email already registered.');
++        const row = { id: rows.size + 1, email, mat_khau: hash, ho_ten: name, dang_hoat_dong: true };
++        rows.set(email, row); return row;
++    },
++};
++let server: Server, base: string;
++before(async () => {
++    const app = express(); app.use(express.json());
++    app.use('/api/v1', createCinemaRouter({ enabled: () => false, authEnabled: () => true, environment: 'test', ports: { auth: createCinemaAuthService(accounts) } }));
++    const failedStorage = createCinemaPostgresAuthRepository(async () => { throw new Error('Connection unavailable'); });
++    app.use('/offline/api/v1', createCinemaRouter({ enabled: () => false, authEnabled: () => true, environment: 'test', ports: { auth: createCinemaAuthService(failedStorage) } }));
++    server = app.listen(0, '127.0.0.1'); await once(server, 'listening');
++    const address = server.address(); assert(address && typeof address !== 'string'); base = `http://127.0.0.1:${address.port}/api/v1`;
++});
++after(async () => { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); });
++const post = (path: string, body: object) => fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
++
++test('registration/login/me work while SQL Server business routes are unavailable', async () => {
++    const response = await post('/cinema/auth/register', { email: ' Account@example.test ', password: 'Real hash test password 123', displayName: 'Tài khoản kiểm thử' });
++    assert.equal(response.status, 201);
++    const result = await response.json();
++    assert.equal(result.data.user.email, 'account@example.test'); assert.equal(result.data.user.role, 'CUSTOMER');
++    assert.match(rows.get('account@example.test')!.mat_khau, /^\$argon2id\$/);
++    assert.equal(JSON.stringify(result).includes('password_hash'), false); assert.equal(JSON.stringify(result).includes('$argon2'), false);
++    const login = await post('/cinema/auth/login', { email: 'account@example.test', password: 'Real hash test password 123', accountType: 'CUSTOMER' });
++    assert.equal(login.status, 200);
++    const data = await login.json();
++    const me = await fetch(base + '/cinema/auth/me', { headers: { Authorization: 'Bearer ' + data.data.accessToken } });
++    assert.equal(me.status, 200); assert.equal((await me.json()).data.id, result.data.user.id);
++    assert.equal((await post('/cinema/auth/login', { email: 'account@example.test', password: 'wrong-password' })).status, 401);
++    assert.equal((await post('/cinema/auth/register', { email: 'account@example.test', password: 'Real hash test password 123' })).status, 409);
++});
++test('public registration cannot grant ADMIN and business APIs never fabricate successful data', async () => {
++    assert.equal((await post('/cinema/auth/register', { email: 'admin-attempt@example.test', password: 'Real hash test password 123', role: 'ADMIN' })).status, 400);
++    assert.equal(rows.has('admin-attempt@example.test'), false);
++    assert.equal((await fetch(base + '/movies')).status, 503);
++    assert.equal((await fetch(base + '/cinema/auth/me')).status, 401);
++});
++test('a failed Neon insertion returns 503 without registration success or a token', async () => {
++    const response = await fetch(base.replace('/api/v1', '/offline/api/v1') + '/cinema/auth/register', {
++        method: 'POST', headers: { 'Content-Type': 'application/json' },
++        body: JSON.stringify({ email: 'unavailable@example.test', password: 'valid-password-for-failure-test' }),
++    });
++    assert.equal(response.status, 503);
++    const body = await response.json();
++    assert.equal(body.code, 503); assert.equal(body.data, null);
++    assert.equal(JSON.stringify(body).includes('accessToken'), false);
++});
+--- before/Backend/tests/cinema/unit/postgres-auth.test.ts
++++ after/Backend/tests/cinema/unit/postgres-auth.test.ts
+@@ -0,0 +1,72 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { readFile } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { backendRoot } from '../../../src/config/backend-path';
++import { createCinemaPostgresAuthRepository, type PostgresAuthRow, type PostgresAuthQuery } from '../../../src/repositories/cinema.postgres-auth.repository';
++import { AppError } from '../../../src/utils/logger';
++import { hashCinemaPassword } from '../../../src/services/cinema.auth.service';
++import { verify } from 'argon2';
++
++const hash = '$argon2id$v=19$m=65536,t=3,p=1$c2FsdC1mb3ItdGVzdA$aGFzaC1mb3ItdGVzdA';
++const row: PostgresAuthRow = { id: 7, name: 'Customer', email: 'customer@example.test', password_hash: hash, is_active: true };
++function storage(returned: PostgresAuthRow[] = [row]) {
++    const calls: { text: string; values: readonly (string | number | boolean)[] }[] = [];
++    const query: PostgresAuthQuery = async (text, values) => { calls.push({ text, values }); return { rows: returned }; };
++    return { accounts: createCinemaPostgresAuthRepository(query), calls };
++}
++test('PostgreSQL lookup binds normalized email and role and maps the existing Cinema account contract', async () => {
++    const { accounts, calls } = storage();
++    const account = await accounts.find(' CUSTOMER@example.test ', 'CUSTOMER');
++    assert.deepEqual(calls[0]?.values, ['customer@example.test', 'CUSTOMER']);
++    assert.match(calls[0]?.text ?? '', /WHERE lower\(email\) = \$1 AND role = \$2/);
++    assert.equal(calls[0]?.text.includes('customer@example.test'), false);
++    assert.deepEqual(account, { id: 7, email: row.email, mat_khau: hash, ho_ten: 'Customer', dang_hoat_dong: true });
++});
++test('PostgreSQL account creation persists a hash with explicit CUSTOMER role using parameters', async () => {
++    const { accounts, calls } = storage();
++    const result = await accounts.create(' CUSTOMER@example.test ', hash, ' Customer ');
++    assert.equal(result.id, 7);
++    assert.deepEqual(calls[0]?.values, ['customer@example.test', hash, 'Customer', 'CUSTOMER']);
++    assert.match(calls[0]?.text ?? '', /INSERT INTO public\.users/);
++    assert.equal(calls[0]?.text.includes(hash), false);
++    assert.equal(calls[0]?.text.includes(row.email), false);
++});
++test('PostgreSQL adapter accepts and preserves a hash produced by the installed Argon2id library', async () => {
++    const actual = await hashCinemaPassword('installed-library-roundtrip-password');
++    const { accounts, calls } = storage([{ ...row, password_hash: actual }]);
++    const created = await accounts.create(row.email, actual, row.name);
++    assert.equal(calls[0]?.values[1], actual);
++    assert.equal(await verify(created.mat_khau, 'installed-library-roundtrip-password'), true);
++});
++test('PostgreSQL lookup binds numeric account ID and keeps roles separate', async () => {
++    const { accounts, calls } = storage();
++    await accounts.byId(7, 'ADMIN');
++    assert.deepEqual(calls[0]?.values, [7, 'ADMIN']);
++    await assert.rejects(accounts.byId(2147483648, 'CUSTOMER'), (error: unknown) => error instanceof AppError && error.statusCode === 400);
++    assert.equal(calls.length, 1);
++    const missing = storage([]);
++    assert.equal(await missing.accounts.find(row.email, 'CUSTOMER'), undefined);
++});
++test('PostgreSQL adapter rejects plaintext and malformed hashes before sending a query', async () => {
++    const { accounts, calls } = storage();
++    for (const invalid of ['plain-password', '$argon2id$not-a-valid-hash', '$2b$10$example'])
++        await assert.rejects(accounts.create(row.email, invalid, row.name), (error: unknown) => error instanceof AppError && error.statusCode === 400);
++    assert.equal(calls.length, 0);
++});
++test('PostgreSQL duplicate accounts return 409 and database errors expose no connection details', async () => {
++    const duplicate = createCinemaPostgresAuthRepository(async () => { throw { code: '23505', message: 'private database details' }; });
++    await assert.rejects(duplicate.create(row.email, hash, row.name), (error: unknown) => error instanceof AppError && error.statusCode === 409 && !error.message.includes('private'));
++    const unavailable = createCinemaPostgresAuthRepository(async () => { throw new Error('postgres://private-password@example.invalid/private-db'); });
++    await assert.rejects(unavailable.find(row.email, 'CUSTOMER'), (error: unknown) => error instanceof AppError && error.statusCode === 503 && !error.message.includes('password'));
++    const malformed = storage([{ ...row, id: Number.MAX_SAFE_INTEGER }]);
++    await assert.rejects(malformed.accounts.find(row.email, 'CUSTOMER'), (error: unknown) => error instanceof AppError && error.statusCode === 503);
++});
++test('PostgreSQL schema guards password hashes, roles, email uniqueness and numeric identity without seed data', async () => {
++    const migration = await readFile(resolve(backendRoot(), 'migrations/postgres/001_cinema_users.sql'), 'utf8');
++    assert.match(migration, /INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY/);
++    assert.match(migration, /password_hash LIKE '\$argon2id\$%'/);
++    assert.match(migration, /role IN \('CUSTOMER', 'ADMIN'\)/);
++    assert.match(migration, /ON public\.users \(lower\(email\), role\)/);
++    assert.doesNotMatch(migration, /INSERT\s+INTO|DROP\s+TABLE|ALTER\s+TABLE/i);
++});
+--- before/Backend/tests/cinema/unit/postgres-config.test.ts
++++ after/Backend/tests/cinema/unit/postgres-config.test.ts
+@@ -0,0 +1,22 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { postgresPoolConfig } from '../../../src/config/postgres';
++import { cinemaPostgresAuthEnabled } from '../../../src/config/cinema';
++
++test('Neon uses verified TLS and channel binding even during local development', () => {
++    const result = postgresPoolConfig('postgresql://test:example@ep-test-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require', 'development', false);
++    assert.equal(new URL(result.connectionString!).searchParams.get('sslmode'), 'verify-full');
++    assert.deepEqual(result.ssl, { rejectUnauthorized: true });
++    assert.equal(result.enableChannelBinding, true);
++    assert.equal(result.connectionTimeoutMillis, 15000);
++});
++test('local PostgreSQL development can retain its existing non-TLS connection', () => {
++    assert.equal(postgresPoolConfig('postgresql://test:example@localhost:5432/test', 'development').ssl, false);
++    assert.deepEqual(postgresPoolConfig('postgresql://test:example@db.example/test', 'production').ssl, { rejectUnauthorized: true });
++});
++test('PostgreSQL auth is an explicit mode independent of SQL Server business storage', () => {
++    assert.equal(cinemaPostgresAuthEnabled({}), false);
++    assert.equal(cinemaPostgresAuthEnabled({ CINEMA_AUTH_STORAGE: 'postgres', CINEMA_ENABLED: 'false' }), true);
++    assert.equal(cinemaPostgresAuthEnabled({ CINEMA_AUTH_STORAGE: 'sqlserver' }), false);
++    assert.throws(() => cinemaPostgresAuthEnabled({ CINEMA_AUTH_STORAGE: 'other' }));
++});
+--- before/Frontend/vite.config.ts
++++ after/Frontend/vite.config.ts
+@@ -12,6 +12,20 @@
+         target: (env.VITE_CINEMA_API_BASE_URL || 'http://127.0.0.1:3002').replace(/\/api\/v1\/?$/, '').replace(/\/$/, ''),
+         changeOrigin: true,
+         rewrite: (path) => path.replace(/^\/__cinema_api/, ''),
++        configure: (proxy) => {
++          // Vite installs its logger after this listener and keeps logging the failure.
++          // End only this Cinema response before its default empty HTTP 500 fallback.
++          proxy.on('error', (_error, _request, response) => {
++            if ('writeHead' in response && !response.headersSent && !response.writableEnded && !response.destroyed) {
++              response.writeHead(503, {
++                'Content-Type': 'application/json; charset=utf-8',
++                'Cache-Control': 'no-store',
++                'X-Cinema-Proxy-Error': 'upstream-unavailable',
++              });
++              response.end(JSON.stringify({ code: 503, message: 'Cinema backend connection is unavailable.', data: null }));
++            }
++          });
++        },
+       },
+     },
+   },
+--- before/Frontend/src/lib/cinema-transport.ts
++++ after/Frontend/src/lib/cinema-transport.ts
+@@ -83,6 +83,18 @@
+       : `API Cinema trả về lỗi (${status}).`;
+   }
+ }
++function classifyHttpFailure(status: number, authenticated: boolean, backendMessage: string | undefined, path: string, method: string, proxyError: string | null): { kind: CinemaApiErrorKind; message: string } {
++  if (status === 503 && proxyError === 'upstream-unavailable' && backendMessage === 'Cinema backend connection is unavailable.') {
++    return { kind: 'network', message: 'Không thể kết nối đến máy chủ. Vui lòng thử lại sau.' };
++  }
++  if (status === 503 && backendMessage === 'Cinema booking/catalog storage is not configured. Account registration and login remain available.') {
++    return { kind: 'config', message: 'Dữ liệu phim và đặt vé chưa được cấu hình. Bạn vẫn có thể đăng ký và đăng nhập tài khoản (503).' };
++  }
++  if (status === 409 && method === 'POST' && path === '/cinema/auth/register' && backendMessage === 'An account with this email already exists.') {
++    return { kind: 'http', message: 'Email này đã được đăng ký. Vui lòng đăng nhập hoặc dùng email khác (409).' };
++  }
++  return { kind: 'http', message: localizedHttpMessage(status, authenticated) };
++}
+ interface TransportConfiguration { baseUrl: string | (() => string); fetch?: typeof fetch; timeoutMs?: number }
+ export function createCinemaTransport(configuration: TransportConfiguration) {
+   return async function request<T>(path: string, schema: z.ZodType<T>, options: CinemaRequestOptions = {}): Promise<ApiEnvelope<T>> {
+@@ -119,7 +131,9 @@
+       }
+       if (!response.ok) {
+         const error = errorEnvelopeSchema.safeParse(payload);
+-        throw new CinemaApiError(localizedHttpMessage(response.status, !!options.token), { kind: 'http', status: response.status, correlationId: responseCorrelation, retryAfterMs, backendMessage: error.success ? error.data.message : undefined });
++        const backendMessage = error.success ? error.data.message : undefined;
++        const classified = classifyHttpFailure(response.status, !!options.token, backendMessage, path, options.method ?? 'GET', response.headers.get('X-Cinema-Proxy-Error'));
++        throw new CinemaApiError(classified.message, { kind: classified.kind, status: response.status, correlationId: responseCorrelation, retryAfterMs, backendMessage });
+       }
+       const parsed = apiEnvelopeSchema(schema).safeParse(payload);
+       if (!parsed.success || parsed.data.code !== response.status) throw new CinemaApiError('Dữ liệu API Cinema không khớp hợp đồng đã công bố.', { kind: 'schema', status: response.status, correlationId: responseCorrelation });
+@@ -128,7 +142,7 @@
+       if (failure instanceof CinemaApiError) throw failure;
+       if (options.signal?.aborted) throw new CinemaApiError('Yêu cầu đã được hủy.', { kind: 'aborted', correlationId });
+       if (timedOut) throw new CinemaApiError('API Cinema chưa phản hồi sau 30 giây. Vui lòng thử lại.', { kind: 'timeout', correlationId });
+-      throw new CinemaApiError('Không thể kết nối API Cinema. Vui lòng kiểm tra kết nối và thử lại.', { kind: 'network', correlationId });
++      throw new CinemaApiError('Không thể kết nối đến máy chủ. Vui lòng thử lại sau.', { kind: 'network', correlationId });
+     } finally {
+       clearTimeout(timer);
+       options.signal?.removeEventListener('abort', abort);
+--- before/Frontend/src/hooks/useCinemaQuery.ts
++++ after/Frontend/src/hooks/useCinemaQuery.ts
+@@ -1,6 +1,5 @@
+ import { useEffect, useRef, useState } from 'react';
+-import { CinemaApiError } from '../lib/cinema-transport.ts';
+-import { retryDelay } from '../utils/cinema-booking.ts';
++import { createCinemaQueryRetryPolicy } from '../utils/cinema-query-retry.ts';
+ 
+ export function useCinemaQuery<T>(key: string, load: (signal: AbortSignal) => Promise<T>, intervalMs = 0) {
+   const loader = useRef(load);
+@@ -9,39 +8,42 @@
+   const [state, setState] = useState<{ key: string; data: T | null; error: Error | null; loading: boolean }>({ key, data: null, error: null, loading: true });
+   useEffect(() => {
+     let alive = true;
+-    let failures = 0;
++    const retryPolicy = createCinemaQueryRetryPolicy(intervalMs);
+     let running = false;
+     let rerun = false;
+     let controller: AbortController | null = null;
+     let timer: ReturnType<typeof setTimeout> | undefined;
+     setState((s) => ({ key, data: s.key === key ? s.data : null, error: null, loading: true }));
++    const schedule = (wait: number | null) => {
++      clearTimeout(timer);
++      if (alive && !document.hidden && wait !== null) timer = setTimeout(() => void tick(), wait);
++    };
+     const tick = async () => {
+       if (!alive || document.hidden) return;
++      const delay = retryPolicy.delayBeforeAttempt();
++      if (delay === null) return;
++      if (delay > 0) { schedule(delay); return; }
+       if (running) { rerun = true; return; }
+       running = true;
+       controller = new AbortController();
+-      let wait = intervalMs;
++      let wait: number | null = null;
+       try {
+         const data = await loader.current(controller.signal);
+         if (alive && !controller.signal.aborted) {
+-          failures = 0;
++          wait = retryPolicy.succeeded();
+           setState({ key, data, error: null, loading: false });
+         }
+       } catch (error) {
+         if (alive && !controller.signal.aborted) {
+           const normalized = error instanceof Error ? error : new Error('Không thể tải dữ liệu.');
+           setState((s) => ({ key, data: s.key === key ? s.data : null, error: normalized, loading: false }));
+-          failures += 1;
+-          wait = retryDelay(intervalMs || 3000, failures, error instanceof CinemaApiError ? error.retryAfterMs : 0);
+-          // Auth/permission/not-found/schema failures need explicit retry, not a permanent poll.
+-          if (error instanceof CinemaApiError && [400, 401, 403, 404, 422].includes(error.status)) wait = 0;
+-          if (error instanceof CinemaApiError && ['schema', 'config'].includes(error.kind)) wait = 0;
++          wait = retryPolicy.failed(normalized);
+         }
+       } finally {
+         running = false;
+         if (alive && !document.hidden) {
+           if (rerun) { rerun = false; void tick(); }
+-          else if (wait > 0) timer = setTimeout(() => void tick(), wait);
++          else schedule(wait);
+         }
+       }
+     };
+--- before/Frontend/src/utils/cinema-query-retry.ts
++++ after/Frontend/src/utils/cinema-query-retry.ts
+@@ -0,0 +1,34 @@
++import { CinemaApiError } from '../lib/cinema-transport.ts';
++import { retryDelay } from './cinema-booking.ts';
++
++const maximumConsecutiveFailures = 3;
++
++/** Lives for one query key/manual refresh; tab visibility never resets this policy. */
++export function createCinemaQueryRetryPolicy(intervalMs: number, now: () => number = Date.now) {
++  let failures = 0;
++  let nextAttemptAt = 0;
++  let stopped = false;
++  return {
++    delayBeforeAttempt(): number | null {
++      return stopped ? null : Math.max(0, nextAttemptAt - now());
++    },
++    succeeded(): number | null {
++      failures = 0;
++      nextAttemptAt = now() + intervalMs;
++      return intervalMs > 0 ? intervalMs : null;
++    },
++    failed(error: Error): number | null {
++      failures += 1;
++      const permanent = error instanceof CinemaApiError && (
++        [400, 401, 403, 404, 422].includes(error.status) || ['schema', 'config'].includes(error.kind)
++      );
++      if (permanent || failures >= maximumConsecutiveFailures) {
++        stopped = true;
++        return null;
++      }
++      const wait = retryDelay(intervalMs || 3000, failures, error instanceof CinemaApiError ? error.retryAfterMs : 0);
++      nextAttemptAt = now() + wait;
++      return wait;
++    },
++  };
++}
+--- before/Frontend/tests/cinema-api.test.mjs
++++ after/Frontend/tests/cinema-api.test.mjs
+@@ -84,6 +84,83 @@
+   const request = createCinemaTransport({ baseUrl: 'http://api.test', fetch: async () => new Response('{}', { status: 429, headers: { 'Retry-After': '20' } }) });
+   await assert.rejects(request('/movies', z.array(z.string())), (error) => error instanceof CinemaApiError && error.retryAfterMs === 20000 && error.status === 429);
+ });
++test('unconfigured catalog is a permanent configuration state while other 503 errors stay transient', async () => {
++  const unavailableMessage = 'Cinema booking/catalog storage is not configured. Account registration and login remain available.';
++  for (const [message, expectedKind] of [[unavailableMessage, 'config'], ['Cinema database is temporarily unavailable.', 'http']]) {
++    let calls = 0;
++    const request = createCinemaTransport({ baseUrl: 'http://api.test', fetch: async () => {
++      calls += 1;
++      return new Response(JSON.stringify({ code: 503, message, data: null }), { status: 503, headers: { 'X-Correlation-Id': 'catalog-correlation', 'Retry-After': '5' } });
++    } });
++    await assert.rejects(request('/movies', z.array(z.string())), (error) => {
++      assert.ok(error instanceof CinemaApiError);
++      assert.equal(error.kind, expectedKind);
++      assert.equal(error.status, 503);
++      assert.equal(error.backendMessage, message);
++      assert.equal(error.correlationId, 'catalog-correlation');
++      assert.equal(error.retryAfterMs, 5000);
++      if (expectedKind === 'config') assert.match(error.message, /vẫn có thể đăng ký và đăng nhập/);
++      else assert.match(error.message, /tạm thời/);
++      return true;
++    });
++    assert.equal(calls, 1);
++  }
++});
++test('a controlled registration duplicate gives an email message without changing generic booking conflicts', async () => {
++  const message = 'An account with this email already exists.';
++  const request = createCinemaTransport({ baseUrl: 'http://api.test', fetch: async () => new Response(JSON.stringify({ code: 409, message, data: null }), { status: 409 }) });
++  await assert.rejects(request('/cinema/auth/register', z.object({}), { method: 'POST', body: {} }), (error) => {
++    assert.ok(error instanceof CinemaApiError);
++    assert.equal(error.kind, 'http'); assert.equal(error.status, 409); assert.equal(error.backendMessage, message);
++    assert.match(error.message, /Email này đã được đăng ký/);
++    return true;
++  });
++  await assert.rejects(request('/bookings/holds', z.object({}), { method: 'POST', body: {} }), (error) => {
++    assert.ok(error instanceof CinemaApiError);
++    assert.match(error.message, /xung đột/);
++    assert.doesNotMatch(error.message, /Email này/);
++    return true;
++  });
++});
++test('a failed connection displays the exact Vietnamese offline message without exposing internal details', async () => {
++  const request = createCinemaTransport({ baseUrl: 'http://api.test', fetch: async () => { throw new TypeError('connect ECONNREFUSED internal-host'); } });
++  await assert.rejects(request('/movies', z.array(z.string())), (error) => {
++    assert.ok(error instanceof CinemaApiError);
++    assert.equal(error.kind, 'network');
++    assert.equal(error.status, 0);
++    assert.equal(error.message, 'Không thể kết nối đến máy chủ. Vui lòng thử lại sau.');
++    assert.doesNotMatch(error.message, /ECONNREFUSED|internal-host/);
++    return true;
++  });
++});
++test('only the controlled proxy 503 is a network failure; normal server errors retain HTTP semantics', async () => {
++  const proxyMessage = 'Cinema backend connection is unavailable.';
++  for (const [status, message, header, expectedKind] of [
++    [503, proxyMessage, 'upstream-unavailable', 'network'],
++    [503, proxyMessage, undefined, 'http'],
++    [503, 'Temporary server failure.', 'upstream-unavailable', 'http'],
++    [500, proxyMessage, 'upstream-unavailable', 'http'],
++    [500, 'Internal server error.', undefined, 'http'],
++  ]) {
++    const headers = { 'X-Correlation-Id': 'proxy-correlation' };
++    if (header) headers['X-Cinema-Proxy-Error'] = header;
++    let calls = 0;
++    const request = createCinemaTransport({ baseUrl: '/__cinema_api/api/v1', fetch: async () => {
++      calls += 1;
++      return new Response(JSON.stringify({ code: status, message, data: null }), { status, headers });
++    } });
++    await assert.rejects(request('/cinema/auth/register', z.object({}), { method: 'POST', body: {} }), (error) => {
++      assert.ok(error instanceof CinemaApiError);
++      assert.equal(error.kind, expectedKind);
++      assert.equal(error.status, status);
++      assert.equal(error.correlationId, 'proxy-correlation');
++      if (expectedKind === 'network') assert.equal(error.message, 'Không thể kết nối đến máy chủ. Vui lòng thử lại sau.');
++      else assert.match(error.message, new RegExp(`\\(${status}\\)`));
++      return true;
++    });
++    assert.equal(calls, 1);
++  }
++});
+ test('timeout and caller cancellation remain distinct and requests cancel independently', async () => {
+   const waitingFetch = async (_url, options) => new Promise((_resolve, reject) => {
+     if (options.signal.aborted) reject(new DOMException('Aborted', 'AbortError'));
+--- before/Frontend/tests/cinema-query-retry.test.mjs
++++ after/Frontend/tests/cinema-query-retry.test.mjs
+@@ -0,0 +1,58 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { CinemaApiError } from '../src/lib/cinema-transport.ts';
++import { createCinemaQueryRetryPolicy } from '../src/utils/cinema-query-retry.ts';
++
++test('offline queries stop after three consecutive failures and visibility cannot reset the limit', () => {
++  let time = 1000;
++  const policy = createCinemaQueryRetryPolicy(0, () => time);
++  const offline = new CinemaApiError('offline', { kind: 'network' });
++  assert.equal(policy.delayBeforeAttempt(), 0);
++  assert.equal(policy.failed(offline), 3000);
++  assert.equal(policy.delayBeforeAttempt(), 3000);
++  time += 3000;
++  assert.equal(policy.delayBeforeAttempt(), 0);
++  assert.equal(policy.failed(offline), 6000);
++  time += 6000;
++  assert.equal(policy.delayBeforeAttempt(), 0);
++  assert.equal(policy.failed(offline), null);
++  // Repeated visibility checks, even much later, never restart a stopped query.
++  for (let i = 0; i < 10; i += 1) {
++    time += 60000;
++    assert.equal(policy.delayBeforeAttempt(), null);
++  }
++  // Explicit refresh creates a fresh policy, matching a new hook effect revision.
++  assert.equal(createCinemaQueryRetryPolicy(0, () => time).delayBeforeAttempt(), 0);
++});
++
++test('visibility resumes respect Retry-After and a successful poll resets consecutive failures', () => {
++  let time = 5000;
++  const policy = createCinemaQueryRetryPolicy(2000, () => time);
++  const busy = new CinemaApiError('busy', { kind: 'http', status: 429, retryAfterMs: 20000 });
++  assert.equal(policy.failed(busy), 20000);
++  time += 5000;
++  assert.equal(policy.delayBeforeAttempt(), 15000);
++  time += 15000;
++  assert.equal(policy.delayBeforeAttempt(), 0);
++  assert.equal(policy.succeeded(), 2000);
++  assert.equal(policy.delayBeforeAttempt(), 2000);
++  time += 2000;
++  assert.equal(policy.delayBeforeAttempt(), 0);
++  const temporary = new CinemaApiError('temporary', { kind: 'http', status: 503 });
++  assert.equal(policy.failed(temporary), 2000);
++  time += 2000;
++  assert.equal(policy.failed(temporary), 4000);
++  time += 4000;
++  assert.equal(policy.succeeded(), 2000);
++  time += 2000;
++  assert.equal(policy.failed(temporary), 2000);
++});
++
++test('configuration, schema and access errors stop immediately; successful nonpolling reads stay nonpolling', () => {
++  for (const details of [{ kind: 'config', status: 503 }, { kind: 'schema' }, { kind: 'http', status: 401 }, { kind: 'http', status: 403 }, { kind: 'http', status: 404 }]) {
++    const policy = createCinemaQueryRetryPolicy(3000, () => 1000);
++    assert.equal(policy.failed(new CinemaApiError('controlled', details)), null);
++    assert.equal(policy.delayBeforeAttempt(), null);
++  }
++  assert.equal(createCinemaQueryRetryPolicy(0).succeeded(), null);
++});

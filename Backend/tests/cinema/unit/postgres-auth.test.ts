@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { backendRoot } from '../../../src/config/backend-path';
+import { createCinemaPostgresAuthRepository, type PostgresAuthRow, type PostgresAuthQuery } from '../../../src/repositories/cinema.postgres-auth.repository';
+import { AppError } from '../../../src/utils/logger';
+import { hashCinemaPassword } from '../../../src/services/cinema.auth.service';
+import { verify } from 'argon2';
+
+const hash = '$argon2id$v=19$m=65536,t=3,p=1$c2FsdC1mb3ItdGVzdA$aGFzaC1mb3ItdGVzdA';
+const row: PostgresAuthRow = { id: 7, name: 'Customer', email: 'customer@example.test', password_hash: hash, is_active: true };
+function storage(returned: PostgresAuthRow[] = [row]) {
+    const calls: { text: string; values: readonly (string | number | boolean)[] }[] = [];
+    const query: PostgresAuthQuery = async (text, values) => { calls.push({ text, values }); return { rows: returned }; };
+    return { accounts: createCinemaPostgresAuthRepository(query), calls };
+}
+test('PostgreSQL lookup binds normalized email and role and maps the existing Cinema account contract', async () => {
+    const { accounts, calls } = storage();
+    const account = await accounts.find(' CUSTOMER@example.test ', 'CUSTOMER');
+    assert.deepEqual(calls[0]?.values, ['customer@example.test', 'CUSTOMER']);
+    assert.match(calls[0]?.text ?? '', /WHERE lower\(email\) = \$1 AND role = \$2/);
+    assert.equal(calls[0]?.text.includes('customer@example.test'), false);
+    assert.deepEqual(account, { id: 7, email: row.email, mat_khau: hash, ho_ten: 'Customer', dang_hoat_dong: true });
+});
+test('PostgreSQL account creation persists a hash with explicit CUSTOMER role using parameters', async () => {
+    const { accounts, calls } = storage();
+    const result = await accounts.create(' CUSTOMER@example.test ', hash, ' Customer ');
+    assert.equal(result.id, 7);
+    assert.deepEqual(calls[0]?.values, ['customer@example.test', hash, 'Customer', 'CUSTOMER']);
+    assert.match(calls[0]?.text ?? '', /INSERT INTO public\.users/);
+    assert.equal(calls[0]?.text.includes(hash), false);
+    assert.equal(calls[0]?.text.includes(row.email), false);
+});
+test('PostgreSQL adapter accepts and preserves a hash produced by the installed Argon2id library', async () => {
+    const actual = await hashCinemaPassword('installed-library-roundtrip-password');
+    const { accounts, calls } = storage([{ ...row, password_hash: actual }]);
+    const created = await accounts.create(row.email, actual, row.name);
+    assert.equal(calls[0]?.values[1], actual);
+    assert.equal(await verify(created.mat_khau, 'installed-library-roundtrip-password'), true);
+});
+test('PostgreSQL lookup binds numeric account ID and keeps roles separate', async () => {
+    const { accounts, calls } = storage();
+    await accounts.byId(7, 'ADMIN');
+    assert.deepEqual(calls[0]?.values, [7, 'ADMIN']);
+    await assert.rejects(accounts.byId(2147483648, 'CUSTOMER'), (error: unknown) => error instanceof AppError && error.statusCode === 400);
+    assert.equal(calls.length, 1);
+    const missing = storage([]);
+    assert.equal(await missing.accounts.find(row.email, 'CUSTOMER'), undefined);
+});
+test('PostgreSQL adapter rejects plaintext and malformed hashes before sending a query', async () => {
+    const { accounts, calls } = storage();
+    for (const invalid of ['plain-password', '$argon2id$not-a-valid-hash', '$2b$10$example'])
+        await assert.rejects(accounts.create(row.email, invalid, row.name), (error: unknown) => error instanceof AppError && error.statusCode === 400);
+    assert.equal(calls.length, 0);
+});
+test('PostgreSQL duplicate accounts return 409 and database errors expose no connection details', async () => {
+    const duplicate = createCinemaPostgresAuthRepository(async () => { throw { code: '23505', message: 'private database details' }; });
+    await assert.rejects(duplicate.create(row.email, hash, row.name), (error: unknown) => error instanceof AppError && error.statusCode === 409 && !error.message.includes('private'));
+    const unavailable = createCinemaPostgresAuthRepository(async () => { throw new Error('postgres://private-password@example.invalid/private-db'); });
+    await assert.rejects(unavailable.find(row.email, 'CUSTOMER'), (error: unknown) => error instanceof AppError && error.statusCode === 503 && !error.message.includes('password'));
+    const malformed = storage([{ ...row, id: Number.MAX_SAFE_INTEGER }]);
+    await assert.rejects(malformed.accounts.find(row.email, 'CUSTOMER'), (error: unknown) => error instanceof AppError && error.statusCode === 503);
+});
+test('PostgreSQL schema guards password hashes, roles, email uniqueness and numeric identity without seed data', async () => {
+    const migration = await readFile(resolve(backendRoot(), 'migrations/postgres/001_cinema_users.sql'), 'utf8');
+    assert.match(migration, /INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY/);
+    assert.match(migration, /password_hash LIKE '\$argon2id\$%'/);
+    assert.match(migration, /role IN \('CUSTOMER', 'ADMIN'\)/);
+    assert.match(migration, /ON public\.users \(lower\(email\), role\)/);
+    assert.doesNotMatch(migration, /INSERT\s+INTO|DROP\s+TABLE|ALTER\s+TABLE/i);
+});

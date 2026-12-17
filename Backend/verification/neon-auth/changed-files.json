@@ -1,0 +1,102 @@
+[
+  {
+    "path": "Backend/package.json",
+    "change": "modified"
+  },
+  {
+    "path": "Backend/package-lock.json",
+    "change": "modified"
+  },
+  {
+    "path": "Backend/.env.cinema.example",
+    "change": "modified"
+  },
+  {
+    "path": "Backend/src/app.ts",
+    "change": "modified"
+  },
+  {
+    "path": "Backend/src/config/postgres.ts",
+    "change": "created"
+  },
+  {
+    "path": "Backend/src/config/database.ts",
+    "change": "modified"
+  },
+  {
+    "path": "Backend/src/config/cinema.ts",
+    "change": "modified"
+  },
+  {
+    "path": "Backend/src/config/cinema.openapi.ts",
+    "change": "modified"
+  },
+  {
+    "path": "Backend/src/jobs/cinema.runtime.ts",
+    "change": "modified"
+  },
+  {
+    "path": "Backend/src/routes/cinema.routes.ts",
+    "change": "modified"
+  },
+  {
+    "path": "Backend/src/types/cinema.routes.types.ts",
+    "change": "modified"
+  },
+  {
+    "path": "Backend/src/services/cinema.auth.service.ts",
+    "change": "modified"
+  },
+  {
+    "path": "Backend/src/repositories/cinema.postgres-auth.repository.ts",
+    "change": "created"
+  },
+  {
+    "path": "Backend/src/scripts/cinema.postgres-auth-setup.ts",
+    "change": "created"
+  },
+  {
+    "path": "Backend/migrations/postgres/001_cinema_users.sql",
+    "change": "created"
+  },
+  {
+    "path": "Backend/tests/cinema/unit/base-compatibility.test.ts",
+    "change": "modified"
+  },
+  {
+    "path": "Backend/tests/cinema/unit/postgres-auth-http.test.ts",
+    "change": "created"
+  },
+  {
+    "path": "Backend/tests/cinema/unit/postgres-auth.test.ts",
+    "change": "created"
+  },
+  {
+    "path": "Backend/tests/cinema/unit/postgres-config.test.ts",
+    "change": "created"
+  },
+  {
+    "path": "Frontend/vite.config.ts",
+    "change": "modified"
+  },
+  {
+    "path": "Frontend/src/lib/cinema-transport.ts",
+    "change": "modified"
+  },
+  {
+    "path": "Frontend/src/hooks/useCinemaQuery.ts",
+    "change": "modified"
+  },
+  {
+    "path": "Frontend/src/utils/cinema-query-retry.ts",
+    "change": "created"
+  },
+  {
+    "path": "Frontend/tests/cinema-api.test.mjs",
+    "change": "modified"
+  },
+  {
+    "path": "Frontend/tests/cinema-query-retry.test.mjs",
+    "change": "created"
+  }
+]

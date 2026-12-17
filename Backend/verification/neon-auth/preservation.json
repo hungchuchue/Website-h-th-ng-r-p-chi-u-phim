@@ -1,0 +1,10 @@
+{
+  "distUnchanged": true,
+  "distFiles": 68,
+  "legacyAuthFilesUnchanged": true,
+  "oldSqlMigrationsUnchanged": true,
+  "environmentChanges": [
+    "CINEMA_AUTH_STORAGE=postgres",
+    "CINEMA_JWT_SECRET=(generated value omitted)"
+  ]
+}

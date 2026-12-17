@@ -1,0 +1,23 @@
+# Deployment example only. This file is not applied automatically.
+# Set FRONTEND_HOST, FRONTEND_BUILD_ROOT and CINEMA_UPSTREAM for your environment.
+# FRONTEND_BUILD_ROOT must point at your separately prepared build, not overwrite dist.
+{$FRONTEND_HOST} {
+    @api path /api /api/*
+    handle @api {
+        reverse_proxy {$CINEMA_UPSTREAM}
+    }
+    @cinema_proxy path /__cinema_api /__cinema_api/*
+    handle @cinema_proxy {
+        uri strip_prefix /__cinema_api
+        reverse_proxy {$CINEMA_UPSTREAM}
+    }
+    @health path /health /health/*
+    handle @health {
+        reverse_proxy {$CINEMA_UPSTREAM}
+    }
+    handle {
+        root * {$FRONTEND_BUILD_ROOT}
+        try_files {path} /index.html
+        file_server
+    }
+}
